@@ -3,27 +3,27 @@ kind: VirtualService
 metadata:
   annotations:
     sidecar.istio.io/inject: "false"
-  name: model-example
+  name: parking-model
   namespace: staging
 spec:
   gateways:
   - knative-serving/knative-local-gateway
   - kubeflow/kubeflow-gateway
   hosts:
-  - model-example.staging.svc.cluster.local
-  - model-example.staging.kubeflow.emeralds.ari-aidata.eu
+  - parking-model.staging.svc.cluster.local
+  - parking-model.staging.kubeflow.emeralds.ari-aidata.eu
   http:
   - headers:
       request:
         set:
-          Host: model-example-predictor-default.staging.svc.cluster.local
+          Host: parking-model-predictor-default.staging.svc.cluster.local
     match:
     - authority:
-        regex: ^model-example\.staging(\.svc(\.cluster\.local)?)?(?::\d{1,5})?$
+        regex: ^parking-model\.staging(\.svc(\.cluster\.local)?)?(?::\d{1,5})?$
       gateways:
       - knative-serving/knative-local-gateway
     - authority:
-        regex: ^model-example\.staging\.kubeflow\.emeralds\.ari-aidata\.eu(?::\d{1,5})?$
+        regex: ^parking-model\.staging\.kubeflow\.emeralds\.ari-aidata\.eu(?::\d{1,5})?$
       gateways:
       - kubeflow/kubeflow-gateway
     route:
