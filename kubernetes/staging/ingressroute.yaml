@@ -1,13 +1,13 @@
 apiVersion: traefik.containo.us/v1alpha1
 kind: IngressRoute
 metadata:
-  name: model-example-staging-ingressroute
+  name: parking-model-staging-ingressroute
 spec:
   entryPoints:
   - websecure
   routes:
   - kind: Rule
-    match: Host(`model-example.staging.kubeflow.emeralds.ari-aidata.eu`)
+    match: Host(`parking-model.staging.kubeflow.emeralds.ari-aidata.eu`)
     services:
     - name: istio-ingressgateway
       port: 80

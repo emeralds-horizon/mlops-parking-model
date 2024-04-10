@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "mlops-platform-kserve-template"
+name = "mlops-parking-model"
 version = "0.1.0"
 description = ""
 authors = ["Yerhard Lalangui Fernandez <yerhard.lalangui@eviden.com>", "Andres Cardoso Cordero <andres.cardoso@eviden.com>"]

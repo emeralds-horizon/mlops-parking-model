@@ -1,12 +1,12 @@
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: model-example
+  name: parking-model
 spec:
   predictor:
     containers:
       - name: kserve-container
-        image: ghcr.io/emeralds-horizon/model-example:latest
+        image: ghcr.io/emeralds-horizon/parking-model:latest
         imagePullPolicy: Always
         env:
           - name: MINIO_ACCESS_KEY

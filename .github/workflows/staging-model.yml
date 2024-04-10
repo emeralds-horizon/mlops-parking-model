@@ -5,9 +5,9 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: emeralds-horizon/model-example ############### emeralds-horizon/emeralds-token
+  IMAGE_NAME: emeralds-horizon/parking-model ############### emeralds-horizon/emeralds-token
   NAMESPACE: staging ################ emeralds-token
-  MODEL_NAME: model-example
+  MODEL_NAME: parking-model
 
 jobs:
   build-and-push-image:

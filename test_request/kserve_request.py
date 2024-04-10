@@ -10,7 +10,7 @@ MLOPS_PLATFORM_USERNAME = ""
 MLOPS_PLATFORM_PASSWORD = ""
 EMERALDS_TOKEN_URL = "https://emeralds-token.apps.emeralds.ari-aidata.eu"
 KUBEFLOW_ENDPOINT = "https://kubeflow.emeralds.ari-aidata.eu"
-KSERVE_MODEL_ENDPOINT = "https://model-example.models.kubeflow.emeralds.ari-aidata.eu/v1/models/model-example:predict"
+KSERVE_MODEL_ENDPOINT = "https://parking-model.models.kubeflow.emeralds.ari-aidata.eu/v1/models/parking-model:predict"
 
 
 ###################################################
