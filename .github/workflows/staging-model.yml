@@ -6,8 +6,9 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: emeralds-horizon/parking-model ############### emeralds-horizon/emeralds-token
-  NAMESPACE: staging ################ emeralds-token
+  NAMESPACE: stagingv2 ################ emeralds-token
   MODEL_NAME: parking-model
+  INGRESS_ROUTE_NAME: parking-model-staging-ingressroute
 
 jobs:
   build-and-push-image:
@@ -59,6 +60,18 @@ jobs:
             ############################### Set this secret in GitHub
             kubeconfig: ${{ secrets.KUBECONFIG }}
 
+      - name: Remove existing secrets if it exists
+        run: |
+            echo "Checking for secrets resource ${{ env.NAMESPACE }}"
+            EXISTS=$(kubectl get secrets -n ${{ env.NAMESPACE }} --no-headers=true --ignore-not-found | grep "^model-secrets" || true)
+            if [ -n "$EXISTS" ]; then
+              echo "secrets resource matching 'model-secrets*' found."
+              echo "Deleting existing secrets model-secrets resource"
+              kubectl delete secrets model-secrets -n ${{ env.NAMESPACE }} || true
+            else
+              echo "secrets model-secrets resource does not exist, proceeding with deployment."
+            fi
+
       - name: Deploy model secrets
         uses: azure/k8s-create-secret@v1
         with:
@@ -66,7 +79,26 @@ jobs:
           secret-type: 'generic'
           secret-name: model-secrets
           ############################################# Define Secrets here and set them in GitHub
-          arguments: --from-literal=MINIO_ACCESS_KEY=${{ secrets.MINIO_ACCESS_KEY }} --from-literal=MINIO_SECRET_ACCESS_KEY=${{ secrets.MINIO_SECRET_ACCESS_KEY }} --from-literal=MINIO_API_URL=${{ secrets.MINIO_API_URL }} --from-literal=MINIO_BUCKET=${{ secrets.MINIO_BUCKET }} --from-literal=MODEL_PATH=${{ secrets.MODEL_PATH }}
+          arguments: |
+            --from-literal=MINIO_ACCESS_KEY=${{ secrets.MINIO_ACCESS_KEY }}
+            --from-literal=MINIO_SECRET_ACCESS_KEY=${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+            --from-literal=MINIO_API_URL=${{ secrets.MINIO_API_URL }}
+            --from-literal=MINIO_BUCKET=${{ secrets.MINIO_BUCKET }}
+            --from-literal=MODEL_PATH=${{ secrets.MODEL_PATH }}
+            --from-literal=MLOPS_PLATFORM_USERNAME_STAGING=${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
+            --from-literal=MLOPS_PLATFORM_PASSWORD_STAGING=${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
+
+      - name: Remove existing InferenceService if it exists
+        run: |
+          echo "Checking for InferenceService resource"
+          EXISTS=$(kubectl get inferenceservice -n ${{ env.NAMESPACE }} --no-headers=true --ignore-not-found | grep "^${{ env.MODEL_NAME }}" || true)
+          if [ -n "$EXISTS" ]; then
+            echo "inferenceservice Resource matching '${{ env.MODEL_NAME }}*' found."
+            echo "Deleting existing inferenceservice ${{ env.MODEL_NAME }} resource"
+            kubectl delete inferenceservice ${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }} || true
+          else
+            echo "inferenceservice ${{ env.MODEL_NAME }} resource does not exist, proceeding with deployment."
+          fi
 
       - name: Deploy model to the Kubernetes cluster
         uses: azure/k8s-deploy@v1
@@ -75,7 +107,7 @@ jobs:
           ######################################### Define manifests to deploy except ingressroute
           manifests: |
             kubernetes/staging/inferenceservice.yaml
-
+          #
       - name: Deploy Ingressroute to the Kubernetes cluster
         uses: azure/k8s-deploy@v1
         with:
@@ -114,6 +146,9 @@ jobs:
 
           if [ "$RESOURCE_FOUND" = "false" ]; then
             echo "Resource virtualservice not found after waiting. Exiting with error."
+            # kubectl delete secrets model-secrets -n ${{ env.NAMESPACE }}
+            # kubectl delete inferenceservice ${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }}
+            # kubectl delete ingressroute ${{env.INGRESS_ROUTE_NAME }} -n istio-system
             exit 1
           fi
 
@@ -124,3 +159,59 @@ jobs:
           namespace: ${{ env.NAMESPACE }}
           manifests: |
             kubernetes/staging/virtualservice.yaml
+
+  check-deployment-python308:
+    name: Check if the endpoint is up for python 3.8
+    runs-on: ubuntu-latest
+    needs: deploy-model-in-kubernetes-cluster
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v2
+
+    - name: Set up Python
+      uses: actions/setup-python@v2
+      with:
+        python-version: '3.8'
+
+    - name: Install dependencies
+      run: |
+        pip install BeautifulSoup4
+        pip install kserve
+
+    - name: Sleep for 30 seconds # Wait for the model to be deployed
+      run: sleep 30
+
+    - name: Check URL
+      run: python test_request/kserve_request_staging.py
+      env:
+        MLOPS_PLATFORM_USERNAME_STAGING: ${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
+        MLOPS_PLATFORM_PASSWORD_STAGING: ${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
+
+  check-deployment-python310:
+    name: Check if the endpoint is up for python 3.10
+    runs-on: ubuntu-latest
+    needs: deploy-model-in-kubernetes-cluster
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v2
+
+    - name: Set up Python
+      uses: actions/setup-python@v2
+      with:
+        python-version: '3.10'
+
+    - name: Install dependencies
+      run: |
+        pip install BeautifulSoup4
+        pip install kserve
+
+    - name: Sleep for 30 seconds # Wait for the model to be deployed
+      run: sleep 30
+
+    - name: Check URL
+      run: python test_request/kserve_request_staging.py
+      env:
+        MLOPS_PLATFORM_USERNAME_STAGING: ${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
+        MLOPS_PLATFORM_PASSWORD_STAGING: ${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
