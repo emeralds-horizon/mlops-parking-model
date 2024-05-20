@@ -8,6 +8,13 @@ spec:
       - name: kserve-container
         image: ghcr.io/emeralds-horizon/parking-model:latest
         imagePullPolicy: Always
+        resources:
+          limits:
+            cpu: 240m
+            memory: 250Mi
+          requests:
+            cpu: 100m
+            memory: 100Mi
         env:
           - name: MINIO_ACCESS_KEY
             valueFrom:
