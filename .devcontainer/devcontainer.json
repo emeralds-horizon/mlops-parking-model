@@ -33,6 +33,7 @@
 			"--config=/app/pyproject.toml"
 		],
 		"editor.formatOnSave": true,
+		"editor.formatOnPaste": true,
 		"[python]": {
 			"editor.defaultFormatter": "ms-python.black-formatter",
 			"editor.formatOnSave": true,
@@ -50,6 +51,10 @@
 		"MINIO_SECRET_ACCESS_KEY": "${localEnv:MINIO_SECRET_ACCESS_KEY}",
 		"MINIO_API_URL": "${localEnv:MINIO_API_URL}",
 		"MINIO_BUCKET": "${localEnv:MINIO_BUCKET}",
-		"MODEL_PATH":"${localEnv:MODEL_PATH}"
+		"MLOPS_PLATFORM_USERNAME_PRODUCTION": "${localEnv:MLOPS_PLATFORM_USERNAME_PRODUCTION}",
+		"MLOPS_PLATFORM_PASSWORD_PRODUCTION": "${localEnv:MLOPS_PLATFORM_PASSWORD_PRODUCTION}",
+		"MLOPS_PLATFORM_USERNAME_STAGING": "${localEnv:MLOPS_PLATFORM_USERNAME_STAGING}",
+		"MLOPS_PLATFORM_PASSWORD_STAGING": "${localEnv:MLOPS_PLATFORM_PASSWORD_STAGING}",
+		"MODEL_PATH": "${localEnv:MODEL_PATH}"
 	}
 }
