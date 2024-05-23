@@ -5,6 +5,9 @@ import os
 import requests
 from bs4 import BeautifulSoup
 
+import pandas as pd
+from darts import TimeSeries
+
 logging.basicConfig(level=logging.INFO)
 
 ################################
@@ -15,6 +18,7 @@ KUBEFLOW_ENDPOINT = "https://kubeflow.emeralds.ari-aidata.eu"
 KSERVE_MODEL_ENDPOINT = "https://parking-model.models.kubeflow.emeralds.ari-aidata.eu/v1/models/parking-model:predict"
 MLOPS_PLATFORM_USERNAME_PRODUCTION = os.environ['MLOPS_PLATFORM_USERNAME_PRODUCTION']
 MLOPS_PLATFORM_PASSWORD_PRODUCTION = os.environ['MLOPS_PLATFORM_PASSWORD_PRODUCTION']
+DATA_PATH = os.environ['DATA_PATH']
 
 ###################################################
 #### REQUEST KEYCLOAK TOKEN (DO NOT CHANGE IT) ####
@@ -54,7 +58,17 @@ with requests.Session() as s:
 #############################################
 # INFERENCE (CHANGE THIS BLOCK AS YOU WISH) #
 #############################################
-data = {"instances": [[6.8, 2.8, 4.8, 1.4], [1, 1, 1, 1]]}
+df = pd.read_csv(DATA_PATH)
+
+for col in df.columns:
+    if col != "timestamp":
+        df[col] = df[col].values.astype(float)
+    else:
+        df[col] = pd.to_datetime(df[col])
+
+df = df.set_index("timestamp")
+
+data = {"instances": TimeSeries.from_series(df)['occupancy_percentage']}
 
 logging.info(f'Kserve endpoint: {KSERVE_MODEL_ENDPOINT}')
 

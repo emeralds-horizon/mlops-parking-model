@@ -9,6 +9,9 @@ from kserve import InferRequest, Model, ModelServer
 from kserve.errors import InvalidInput
 from minio import Minio
 
+import pandas as pd
+from darts.models import RegressionModel
+
 logging.basicConfig(level=logging.INFO)
 
 MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
@@ -16,17 +19,43 @@ MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
 MINIO_API_URL = os.environ['MINIO_API_URL']
 MINIO_BUCKET = os.environ['MINIO_BUCKET']
 MODEL_PATH = os.environ['MODEL_PATH']
+DATA_PATH = os.environ['DATA_PATH']
+
+"""
+QUESTIONS:
+
+1) installing Darts: !pip3 install darts
+                        
+                     *we might need to do this as well:
+                     !pip3 uninstall statsmodels -yes
+                     !pip3 install numpy scipy patsy pandas
+                     !pip3 install statsmodels
+                     
+2) how to set the os paths here?
+e.g., DATA_PATH = os.environ['DATA_PATH']
+ * in the prev meeting:  kserver_request: line 45 data = {instances: …}?? which file? 
+ * Kserve_request.py is where we put our usename and password to test the process and
+   merge the branch for staging and modify the name of the name of the model and then run it 
+ * Kservere_model_ndpoint … model_example should be change to the name of the model
 
 
-class ModelExample(Model):
+3) how to make sure that I prediction is acessing my preprocessed data?
+4) In general, how to do the preprocessing: maybe we should give the preprocessed_script to argaleo?
+5) how does it look like on the API?
+
+Some more questions regarding VFL in MLOPs? -- Jose
+
+"""
+
+class Kurhaus(Model):
     """
-    A custom KFServing model for iris classification using sklearn.
+    A test version for the Kurhaus parking prediction using Darts library.
 
     Args:
         name (str): The name of the inference service.
 
     Attributes:
-        model: Sklearn model.
+        model: Darts model.
 
     Methods:
         load(): Loads the model from the object storage.
@@ -39,6 +68,24 @@ class ModelExample(Model):
         self.ready = False
         self.model = None
         self.minio_client = Minio(MINIO_API_URL, access_key=MINIO_ACCESS_KEY, secret_key=MINIO_SECRET_ACCESS_KEY)
+        
+    def load_data():
+        """
+        load the preprocesses data from MINIO
+        """
+        
+        df = pd.read_csv(DATA_PATH)
+
+        for col in df.columns:
+            if col != "timestamp":
+                df[col] = df[col].values.astype(float)
+            else:
+                df[col] = pd.to_datetime(df[col])
+
+        df = df.set_index("timestamp")
+
+        return TimeSeries.from_series(df)['occupancy_percentage']
+    
 
     def load(self):
         """
@@ -46,7 +93,7 @@ class ModelExample(Model):
         """
         response = self.minio_client.get_object(MINIO_BUCKET, MODEL_PATH)
         with io.BytesIO(response.data) as f:
-            self.model = joblib.load(f)
+            self.model = RegressionModel.load(f)
         self.ready = True
 
     def preprocess(self, payload: Union[Dict, InferRequest], headers: Dict[str, str] = None) -> np.ndarray:
@@ -71,16 +118,17 @@ class ModelExample(Model):
             Dict: A dictionary containing the 'prediction' field with the predicted value.
 
         """
-        result = []
-        for array in input_array:
-            prediction = self.model.predict(array.reshape(1, -1))
-            result.append(prediction[0])
-        return {"prediction": str(np.array(result))}
+        
+        result = self.model.predict(series=input_array, n=1*7*24)
+        
+        return {"prediction": str(np.array(result.pd_dataframe().reset_index()))}
+
 
 
 if __name__ == "__main__":
     # run the inference service
     logging.info("Starting Kserve inference service v7 05/02 12:23")
-    model = ModelExample("parking-model")
+    
+    model = Kurhaus("parking-model")
     model.load()
     ModelServer().start([model])
