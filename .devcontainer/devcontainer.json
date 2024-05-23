@@ -1,5 +1,5 @@
 {
-	"name": "mlops-platform-kserve-template",
+	"name": "mlops-parking-model",
 	"context": "..",
 	"dockerFile": "../Dockerfile",
 	"workspaceMount": "source=${localWorkspaceFolder},target=/app,type=bind,consistency=delegated",
