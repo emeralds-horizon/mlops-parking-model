@@ -85,6 +85,7 @@ jobs:
             --from-literal=MINIO_API_URL=${{ secrets.MINIO_API_URL }}
             --from-literal=MINIO_BUCKET=${{ secrets.MINIO_BUCKET }}
             --from-literal=MODEL_PATH=${{ secrets.MODEL_PATH }}
+            --from-literal=DATA_PATH=${{ secrets.DATA_PATH }}
             --from-literal=MLOPS_PLATFORM_USERNAME_PRODUCTION=${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
             --from-literal=MLOPS_PLATFORM_PASSWORD_PRODUCTION=${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
 

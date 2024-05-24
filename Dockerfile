@@ -22,5 +22,6 @@ COPY poetry.lock poetry.lock
 COPY pyproject.toml pyproject.toml
 
 RUN poetry config virtualenvs.create false && poetry install
+RUN pip3 install darts
 
 ENTRYPOINT ["python","model.py"]
