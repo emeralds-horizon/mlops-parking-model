@@ -96,20 +96,25 @@ class Kurhaus(Model):
         # with io.BytesIO(response.data) as f:
         #     self.model = RegressionModel.load(f)
         self.model = RegressionModel.load('M0_2022_Garage_Kurhaus.pkl')
+        self.model._output_chunk_shift = 0
         self.ready = True
 
-    # def preprocess(self, payload: Union[Dict, InferRequest], headers: Dict[str, str] = None) -> np.ndarray:
-    #     if isinstance(payload, Dict) and "instances" in payload:
-    #         logging.info("Inference request: %s", str(payload))
-    #         inputs = payload["instances"]
-    #         inputs = np.array(inputs)
-    #         return inputs
-    #     else:
-    #         raise InvalidInput(
-    #             "Invalid payload. Payload example: {'instances': [[6.8,  2.8,  4.8,  1.4], [1, 1, 1, 1]]}"
-    #         )
+    def preprocess(self, request: Dict, headers: Dict[str, str] = None) -> np.ndarray:
+        if isinstance(request, Dict) and "instances" in request:
+            data = request['instances']
+            df = pd.DataFrame(data)
+            df['timestamp'] = pd.to_datetime(df['timestamp'])
+            df.set_index('timestamp', inplace=True)
+            logging.info(df.head())
+            series = TimeSeries.from_series(df)['occupancy_percentage']
+            logging.info(series)
+            return series
+        else:
+            raise InvalidInput(
+                "Invalid payload. Payload example: {'instances': [[6.8,  2.8,  4.8,  1.4], [1, 1, 1, 1]]}"
+            )
 
-    def predict(self, request: Dict, headers: Dict = None) -> Dict:
+    def predict(self, series: Dict, headers: Dict = None) -> Dict:
         """
         Makes predictions based on the input request.
 
@@ -120,14 +125,8 @@ class Kurhaus(Model):
             Dict: A dictionary containing the 'prediction' field with the predicted value.
 
         """
-        data = request['instances']
-        df = pd.DataFrame(data)
-        df['timestamp'] = pd.to_datetime(df['timestamp'])
-        df.set_index('timestamp', inplace=True)
-        logging.info(df.head())
-        series = TimeSeries.from_series(df)['occupancy_percentage']
-        logging.info(series)
-        result = self.model.predict(series=series, n=10) #1 * 7 * 24
+
+        result = self.model.predict(series=series, n=1 * 7 * 24)  #
 
         return {"predictions": result.values().tolist()}
 

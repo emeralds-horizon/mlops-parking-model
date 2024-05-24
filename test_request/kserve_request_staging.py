@@ -70,6 +70,8 @@ with requests.Session() as s:
 # response = minio_client.get_object(MINIO_BUCKET, DATA_PATH)
 # with io.BytesIO(response.data) as f:
 #     df = pd.read_csv(f)
+
+# Data to be sent for prediction
 df = pd.read_csv('M0_2022_Garage_Kurhaus_testset.csv')
 
 for col in df.columns:
@@ -80,13 +82,18 @@ for col in df.columns:
 
 df = df.set_index("timestamp")
 
-data = {"instances": TimeSeries.from_series(df)['occupancy_percentage']}
+df.index = df.index.to_series().dt.strftime('%Y-%m-%dT%H:%M:%S')
+
+data = {"instances": df.reset_index().to_dict(orient='records')}
+
+# Convert data to JSON
+json_data = json.dumps(data)
 
 logging.info(f'Kserve endpoint: {KSERVE_MODEL_ENDPOINT}')
 
 resp = requests.post(
     KSERVE_MODEL_ENDPOINT,
-    data=data,
+    data=json_data,
     headers={
         'Authorization': f'Bearer {access_token}',
         'Cookie': f'authservice_session={cookies["authservice_session"]}',
