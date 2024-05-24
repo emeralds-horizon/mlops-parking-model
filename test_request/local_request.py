@@ -18,14 +18,15 @@ for col in df.columns:
 
 df = df.set_index("timestamp")
 
-data = {"instances": TimeSeries.from_series(df)['occupancy_percentage']}
-print(TimeSeries.from_series(df)['occupancy_percentage'])
+df.index = df.index.to_series().dt.strftime('%Y-%m-%dT%H:%M:%S')
+
+data = {"instances": df.reset_index().to_dict(orient='records')}
 
 # Convert data to JSON
-json_data = data #json.dumps(data)
+json_data = json.dumps(data)
 
 # Send the POST request to the model server
-response = requests.post(url, data=json_data)
+response = requests.post(url, data=json_data, headers={"Content-Type": "application/json"})
 print(response)
 
 # Check if the request was successful

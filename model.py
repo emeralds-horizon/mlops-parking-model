@@ -10,6 +10,7 @@ from kserve.errors import InvalidInput
 from minio import Minio
 
 import pandas as pd
+from darts import TimeSeries
 from darts.models import RegressionModel
 
 logging.basicConfig(level=logging.INFO)
@@ -97,18 +98,18 @@ class Kurhaus(Model):
         self.model = RegressionModel.load('M0_2022_Garage_Kurhaus.pkl')
         self.ready = True
 
-    def preprocess(self, payload: Union[Dict, InferRequest], headers: Dict[str, str] = None) -> np.ndarray:
-        if isinstance(payload, Dict) and "instances" in payload:
-            logging.info("Inference request: %s", str(payload))
-            inputs = payload["instances"]
-            inputs = np.array(inputs)
-            return inputs
-        else:
-            raise InvalidInput(
-                "Invalid payload. Payload example: {'instances': [[6.8,  2.8,  4.8,  1.4], [1, 1, 1, 1]]}"
-            )
+    # def preprocess(self, payload: Union[Dict, InferRequest], headers: Dict[str, str] = None) -> np.ndarray:
+    #     if isinstance(payload, Dict) and "instances" in payload:
+    #         logging.info("Inference request: %s", str(payload))
+    #         inputs = payload["instances"]
+    #         inputs = np.array(inputs)
+    #         return inputs
+    #     else:
+    #         raise InvalidInput(
+    #             "Invalid payload. Payload example: {'instances': [[6.8,  2.8,  4.8,  1.4], [1, 1, 1, 1]]}"
+    #         )
 
-    def predict(self, input_array: np.ndarray, headers: Dict[str, str] = None) -> Dict:
+    def predict(self, request: Dict, headers: Dict = None) -> Dict:
         """
         Makes predictions based on the input request.
 
@@ -119,10 +120,16 @@ class Kurhaus(Model):
             Dict: A dictionary containing the 'prediction' field with the predicted value.
 
         """
+        data = request['instances']
+        df = pd.DataFrame(data)
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
+        df.set_index('timestamp', inplace=True)
+        logging.info(df.head())
+        series = TimeSeries.from_series(df)['occupancy_percentage']
+        logging.info(series)
+        result = self.model.predict(series=series, n=10) #1 * 7 * 24
 
-        result = self.model.predict(series=input_array, n=1*7*24)
-
-        return {"prediction": str(np.array(result.pd_dataframe().reset_index()))}
+        return {"predictions": result.values().tolist()}
 
 
 if __name__ == "__main__":
