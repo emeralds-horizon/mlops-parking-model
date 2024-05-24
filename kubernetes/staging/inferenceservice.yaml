@@ -7,7 +7,7 @@ spec:
     containers:
       - name: kserve-container
         image: ghcr.io/emeralds-horizon/parking-model:latest
-        imagePullPolicy: Always
+        imagePullPolicy: IfNotPresent #Always
         resources:
           limits:
             cpu: 500m

@@ -179,6 +179,7 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install u8darts
 
     - name: Sleep for 30 seconds # Wait for the model to be deployed
       run: sleep 30
@@ -207,6 +208,7 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install u8darts
 
     - name: Sleep for 30 seconds # Wait for the model to be deployed
       run: sleep 30
