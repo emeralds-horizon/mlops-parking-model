@@ -25,7 +25,7 @@ MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
 MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
 MINIO_API_URL = os.environ['MINIO_API_URL']
 MINIO_BUCKET = os.environ['MINIO_BUCKET']
-DATA_PATH = os.environ['DATA_PATH']
+# DATA_PATH = os.environ['DATA_PATH']
 
 ###################################################
 #### REQUEST KEYCLOAK TOKEN (DO NOT CHANGE IT) ####
