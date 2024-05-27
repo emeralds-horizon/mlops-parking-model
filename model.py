@@ -96,7 +96,7 @@ class Kurhaus(Model):
         # with io.BytesIO(response.data) as f:
         #     self.model = RegressionModel.load(f)
         self.model = RegressionModel.load('M0_2022_Garage_Kurhaus.pkl')
-        self.model._output_chunk_shift = 0
+        self.model._output_chunk_shift = 1 * 24 * 7
         self.ready = True
 
     def preprocess(self, request: Dict, headers: Dict[str, str] = None) -> np.ndarray:
