@@ -190,6 +190,11 @@ jobs:
       env:
         MLOPS_PLATFORM_USERNAME_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
         MLOPS_PLATFORM_PASSWORD_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
+        MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+        MINIO_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+        MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
+        MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
+        DATA_PATH: ${{ secrets.DATA_PATH }}
 
   check-deployment-python310:
     name: Check if the endpoint is up for python 3.10
@@ -220,3 +225,8 @@ jobs:
       env:
         MLOPS_PLATFORM_USERNAME_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
         MLOPS_PLATFORM_PASSWORD_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
+        MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+        MINIO_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+        MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
+        MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
+        DATA_PATH: ${{ secrets.DATA_PATH }}
