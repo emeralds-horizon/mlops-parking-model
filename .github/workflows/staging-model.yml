@@ -180,6 +180,7 @@ jobs:
         pip install BeautifulSoup4
         pip install kserve
         pip install u8darts
+        pip install minio
 
     - name: Sleep for 6 minutes # Wait for the model to be deployed
       run: sleep 300
@@ -209,6 +210,7 @@ jobs:
         pip install BeautifulSoup4
         pip install kserve
         pip install u8darts
+        pip install minio
 
     - name: Sleep for 6 minutes # Wait for the model to be deployed
       run: sleep 300
