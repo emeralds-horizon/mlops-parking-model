@@ -91,11 +91,11 @@ class Kurhaus(Model):
         """
         Loads the model from the object storage.
         """
-        # response = self.minio_client.get_object(MINIO_BUCKET, MODEL_PATH)
-        # print(response.data)
-        # with io.BytesIO(response.data) as f:
-        #     self.model = RegressionModel.load(f)
-        self.model = RegressionModel.load('M0_2022_Garage_Kurhaus.pkl')
+        logging.info("Loading the model ...")
+        response = self.minio_client.get_object(MINIO_BUCKET, MODEL_PATH)
+        with io.BytesIO(response.data) as f:
+            self.model = RegressionModel.load(str(f))
+        # self.model = RegressionModel.load('M0_2022_Garage_Kurhaus.pkl')
         self.model._output_chunk_shift = 1 * 24 * 7
         self.ready = True
 

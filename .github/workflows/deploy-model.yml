@@ -181,8 +181,8 @@ jobs:
         pip install kserve
         pip install u8darts
 
-    - name: Sleep for 30 seconds # Wait for the model to be deployed
-      run: sleep 30
+    - name: Sleep for 6 minutes # Wait for the model to be deployed
+      run: sleep 300
 
     - name: Check URL
       run: python test_request/kserve_request_production.py
@@ -210,8 +210,8 @@ jobs:
         pip install kserve
         pip install u8darts
 
-    - name: Sleep for 30 seconds # Wait for the model to be deployed
-      run: sleep 30
+    - name: Sleep for 6 minutes # Wait for the model to be deployed
+      run: sleep 300
 
     - name: Check URL
       run: python test_request/kserve_request_production.py

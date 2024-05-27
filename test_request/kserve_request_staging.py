@@ -5,9 +5,8 @@ import os
 import requests
 from bs4 import BeautifulSoup
 import pandas as pd
-from darts import TimeSeries
-# from minio import Minio
-# import io
+from minio import Minio
+import io
 
 logging.basicConfig(level=logging.INFO)
 
@@ -21,11 +20,11 @@ MLOPS_PLATFORM_USERNAME_STAGING = os.environ['MLOPS_PLATFORM_USERNAME_STAGING']
 MLOPS_PLATFORM_PASSWORD_STAGING = os.environ['MLOPS_PLATFORM_PASSWORD_STAGING']
 
 # minio access
-# MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
-# MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
-# MINIO_API_URL = os.environ['MINIO_API_URL']
-# MINIO_BUCKET = os.environ['MINIO_BUCKET']
-# DATA_PATH = os.environ['DATA_PATH']
+MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
+MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
+MINIO_API_URL = os.environ['MINIO_API_URL']
+MINIO_BUCKET = os.environ['MINIO_BUCKET']
+DATA_PATH = os.environ['DATA_PATH']
 
 ###################################################
 #### REQUEST KEYCLOAK TOKEN (DO NOT CHANGE IT) ####
@@ -66,14 +65,13 @@ with requests.Session() as s:
 # INFERENCE (CHANGE THIS BLOCK AS YOU WISH) #
 #############################################
 # Load data from the Minio API
-# minio_client = Minio(MINIO_API_URL, access_key=MINIO_ACCESS_KEY, secret_key=MINIO_SECRET_ACCESS_KEY)
-# response = minio_client.get_object(MINIO_BUCKET, DATA_PATH)
-# with io.BytesIO(response.data) as f:
-#     df = pd.read_csv(f)
+logging.info('Obtaining MinIO test data ...')
+minio_client = Minio(MINIO_API_URL, access_key=MINIO_ACCESS_KEY, secret_key=MINIO_SECRET_ACCESS_KEY)
+response = minio_client.get_object(MINIO_BUCKET, DATA_PATH)
+with io.BytesIO(response.data) as f:
+    df = pd.read_csv(f)
 
-# Data to be sent for prediction
-df = pd.read_csv('M0_2022_Garage_Kurhaus_testset.csv')
-
+logging.info('Pre-processing data')
 for col in df.columns:
     if col != "timestamp":
         df[col] = df[col].values.astype(float)
