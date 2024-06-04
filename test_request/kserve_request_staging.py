@@ -54,7 +54,7 @@ with requests.Session() as s:
 #############################################
 # INFERENCE (CHANGE THIS BLOCK AS YOU WISH) #
 #############################################
-data = {"instances": [[6.8, 2.8, 4.8, 1.4], [1, 1, 1, 1]]}
+data = {"garage": "Garage Kurhaus (Den Haag)"}
 
 logging.info(f'Kserve endpoint: {KSERVE_MODEL_ENDPOINT}')
 
