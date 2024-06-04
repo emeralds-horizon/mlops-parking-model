@@ -87,6 +87,7 @@ jobs:
             --from-literal=MODEL_PATH=${{ secrets.MODEL_PATH }}
             --from-literal=MLOPS_PLATFORM_USERNAME_STAGING=${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
             --from-literal=MLOPS_PLATFORM_PASSWORD_STAGING=${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
+            --from-literal=DATA_PATH=${{ secrets.DATA_PATH }}
 
       - name: Remove existing InferenceService if it exists
         run: |
@@ -178,15 +179,22 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install u8darts
+        pip install minio
 
-    - name: Sleep for 30 seconds # Wait for the model to be deployed
-      run: sleep 30
+    - name: Sleep for for 6 minutes # Wait for the model to be deployed
+      run: sleep 300
 
     - name: Check URL
       run: python test_request/kserve_request_staging.py
       env:
         MLOPS_PLATFORM_USERNAME_STAGING: ${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
         MLOPS_PLATFORM_PASSWORD_STAGING: ${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
+        MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+        MINIO_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+        MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
+        MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
+        DATA_PATH: ${{ secrets.DATA_PATH }}
 
   check-deployment-python310:
     name: Check if the endpoint is up for python 3.10
@@ -206,12 +214,19 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install u8darts
+        pip install minio
 
-    - name: Sleep for 30 seconds # Wait for the model to be deployed
-      run: sleep 30
+    - name: Sleep for 6 minutes # Wait for the model to be deployed
+      run: sleep 300
 
     - name: Check URL
       run: python test_request/kserve_request_staging.py
       env:
         MLOPS_PLATFORM_USERNAME_STAGING: ${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
         MLOPS_PLATFORM_PASSWORD_STAGING: ${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
+        MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+        MINIO_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+        MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
+        MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
+        DATA_PATH: ${{ secrets.DATA_PATH }}
