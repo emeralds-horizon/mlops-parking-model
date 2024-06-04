@@ -2,7 +2,6 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: IngressRoute
 metadata:
   name: parking-model-staging-ingressroute
-  namespace: istio-system
 spec:
   entryPoints:
   - websecure

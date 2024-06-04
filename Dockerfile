@@ -21,8 +21,6 @@ RUN pip install poetry
 COPY poetry.lock poetry.lock
 COPY pyproject.toml pyproject.toml
 
-RUN pip install u8darts
 RUN poetry config virtualenvs.create false && poetry install
-
 
 ENTRYPOINT ["python","model.py"]
