@@ -4,6 +4,9 @@ import os
 
 import requests
 from bs4 import BeautifulSoup
+import pandas as pd
+from minio import Minio
+import io
 
 logging.basicConfig(level=logging.INFO)
 
@@ -15,6 +18,13 @@ KUBEFLOW_ENDPOINT = "https://kubeflow.emeralds.ari-aidata.eu"
 KSERVE_MODEL_ENDPOINT = "https://parking-model.stagingv2.kubeflow.emeralds.ari-aidata.eu/v1/models/parking-model:predict"
 MLOPS_PLATFORM_USERNAME_STAGING = os.environ['MLOPS_PLATFORM_USERNAME_STAGING']
 MLOPS_PLATFORM_PASSWORD_STAGING = os.environ['MLOPS_PLATFORM_PASSWORD_STAGING']
+
+# minio access
+MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
+MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
+MINIO_API_URL = os.environ['MINIO_API_URL']
+MINIO_BUCKET = os.environ['MINIO_BUCKET']
+DATA_PATH = os.environ['DATA_PATH']
 
 ###################################################
 #### REQUEST KEYCLOAK TOKEN (DO NOT CHANGE IT) ####
@@ -60,7 +70,7 @@ logging.info(f'Kserve endpoint: {KSERVE_MODEL_ENDPOINT}')
 
 resp = requests.post(
     KSERVE_MODEL_ENDPOINT,
-    data=json.dumps(data),
+    data=json_data,
     headers={
         'Authorization': f'Bearer {access_token}',
         'Cookie': f'authservice_session={cookies["authservice_session"]}',

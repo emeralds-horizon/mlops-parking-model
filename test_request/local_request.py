@@ -1,6 +1,8 @@
 import json
 
 import requests
+from darts import TimeSeries
+import pandas as pd
 
 # URL of the model prediction endpoint
 url = "http://localhost:8080/v1/models/parking-model:predict"
@@ -12,7 +14,8 @@ data = {"garage": "Garage Kurhaus (Den Haag)"}
 json_data = json.dumps(data)
 
 # Send the POST request to the model server
-response = requests.post(url, data=json_data)
+response = requests.post(url, data=json_data, headers={"Content-Type": "application/json"})
+print(response)
 
 # Check if the request was successful
 if response.status_code == 200:

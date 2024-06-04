@@ -4,6 +4,9 @@ import os
 
 import requests
 from bs4 import BeautifulSoup
+import pandas as pd
+from minio import Minio
+import io
 
 logging.basicConfig(level=logging.INFO)
 
@@ -15,6 +18,13 @@ KUBEFLOW_ENDPOINT = "https://kubeflow.emeralds.ari-aidata.eu"
 KSERVE_MODEL_ENDPOINT = "https://parking-model.models.kubeflow.emeralds.ari-aidata.eu/v1/models/parking-model:predict"
 MLOPS_PLATFORM_USERNAME_PRODUCTION = os.environ['MLOPS_PLATFORM_USERNAME_PRODUCTION']
 MLOPS_PLATFORM_PASSWORD_PRODUCTION = os.environ['MLOPS_PLATFORM_PASSWORD_PRODUCTION']
+
+# minio access
+MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
+MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
+MINIO_API_URL = os.environ['MINIO_API_URL']
+MINIO_BUCKET = os.environ['MINIO_BUCKET']
+DATA_PATH = os.environ['DATA_PATH']
 
 ###################################################
 #### REQUEST KEYCLOAK TOKEN (DO NOT CHANGE IT) ####
@@ -54,13 +64,34 @@ with requests.Session() as s:
 #############################################
 # INFERENCE (CHANGE THIS BLOCK AS YOU WISH) #
 #############################################
-data = {"instances": [[6.8, 2.8, 4.8, 1.4], [1, 1, 1, 1]]}
+# Load data from the Minio API
+logging.info('Obtaining MinIO test data ...')
+minio_client = Minio(MINIO_API_URL, access_key=MINIO_ACCESS_KEY, secret_key=MINIO_SECRET_ACCESS_KEY)
+response = minio_client.get_object(MINIO_BUCKET, DATA_PATH)
+with io.BytesIO(response.data) as f:
+    df = pd.read_csv(f)
+
+logging.info('Pre-processing data')
+for col in df.columns:
+    if col != "timestamp":
+        df[col] = df[col].values.astype(float)
+    else:
+        df[col] = pd.to_datetime(df[col])
+
+df = df.set_index("timestamp")
+
+df.index = df.index.to_series().dt.strftime('%Y-%m-%dT%H:%M:%S')
+
+data = {"instances": df.reset_index().to_dict(orient='records')}
+
+# Convert data to JSON
+json_data = json.dumps(data)
 
 logging.info(f'Kserve endpoint: {KSERVE_MODEL_ENDPOINT}')
 
 resp = requests.post(
     KSERVE_MODEL_ENDPOINT,
-    data=json.dumps(data),
+    data=json_data,
     headers={
         'Authorization': f'Bearer {access_token}',
         'Cookie': f'authservice_session={cookies["authservice_session"]}',
