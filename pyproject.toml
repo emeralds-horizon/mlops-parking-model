@@ -13,6 +13,7 @@ scikit-learn = "1.4.0"
 numpy = "1.26.*"
 beautifulsoup4 = "4.12.*"
 openpyxl = "3.1.*"
+psycopg2-binary = "^2.9.9"
 
 [tool.black]
 line-length = 120
