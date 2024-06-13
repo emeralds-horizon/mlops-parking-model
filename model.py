@@ -25,13 +25,18 @@ MINIO_API_URL = os.environ['MINIO_API_URL']
 MINIO_BUCKET = os.environ['MINIO_BUCKET']
 
 FOLDER_PREFIX = 'uc1/'
+
+# Models
 MODEL_PATH_KURHAUS = FOLDER_PREFIX+'M_Kurhaus_2022.pkl'
 MODEL_PATH_PARKLAAN = FOLDER_PREFIX+'M_Parklaan_2022.pkl'
 MODEL_PATH_STRAND = FOLDER_PREFIX+'M_Strand_2022.pkl'
+
+# Data: have to watch out for the names
 DATA_PATH_PARKING = FOLDER_PREFIX+'parkingdata.csv'
 DATA_PATH_EVENTS = FOLDER_PREFIX+'TheHague_EventHolidayCalendar2022_reformatted.xlsx'
 DATA_PATH_WEATHER = FOLDER_PREFIX+'Weather_Scheveningen_2020-07-01_2023-07-25_hourly.json'
 
+# Parking names
 GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0,
                 'Garage Nieuwe Parklaan (Den Haag)': 1,
                 'Garage Strand (Den Haag)': 2}
@@ -39,7 +44,21 @@ GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0,
 
 class ParkingModel(Model):
     """
-    TODO
+    Parking forecast class for Scheveningem parking occupancy prediction.
+    At the moment the code only supports three parkings:
+    'Garage Kurhaus (Den Haag)': 0,
+    'Garage Nieuwe Parklaan (Den Haag)': 1,
+    'Garage Strand (Den Haag)': 2
+
+    Args:
+        name (str): The name of the inference service.
+
+    Attributes:
+        model: Darts XGBoost regression model.
+
+    Methods:
+        load(): Loads the model from the object storage.
+        predict(request: Dict) -> Dict: Makes predictions based on the input request.
     """
 
     def __init__(self, name: str):
