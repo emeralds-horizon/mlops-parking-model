@@ -90,7 +90,7 @@ class ParkingModel(Model):
                 "Invalid payload. Payload example: {'garage': 'Garage Kurhaus (Den Haag)'}"
             )
         
-    def to_EU_datetime(series, tz):
+    def to_EU_datetime(self, series, tz):
         dates = []
         for dt in series:
             try:
@@ -105,7 +105,7 @@ class ParkingModel(Model):
         return dates
 
 
-    def get_daily_max(series, name='Temperature'):
+    def get_daily_max(self, series, name='Temperature'):
         tmp = series.copy()
         tmp = tmp.groupby(tmp.index.date).max()
         tmp = pd.DataFrame(tmp)
@@ -116,7 +116,7 @@ class ParkingModel(Model):
         return tmp
 
 
-    def get_daily_sum(series, name='PrecipitationChance'):
+    def get_daily_sum(self, series, name='PrecipitationChance'):
         tmp = series.copy()
         tmp = tmp.groupby(tmp.index.date).sum()/24
         tmp = pd.DataFrame(tmp)
@@ -185,7 +185,7 @@ class ParkingModel(Model):
         return df
 
 
-    def merge_data(df1, df2, df3):
+    def merge_data(self, df1, df2, df3):
         df1["occupancy_percentage"] = np.round((1-(df1.vacant_spaces / df1.parking_capacity))*100, 2)
 
         df1['date'] = df1['valid_from'].dt.date
@@ -211,7 +211,7 @@ class ParkingModel(Model):
         return df_merged
 
 
-    def select_features(df):
+    def select_features(self, df):
         #####################
         # Feature selection #
         #####################
@@ -245,7 +245,7 @@ class ParkingModel(Model):
         return df.set_index('timestamp').sort_index()
 
 
-    def encode_features(df):
+    def encode_features(self, df):
 
         # encode parking names
         parking_name_encoded = []
@@ -275,7 +275,7 @@ class ParkingModel(Model):
         return df
 
 
-    def roll_time_window(df, rolling_minutes='60min'):
+    def roll_time_window(self, df, rolling_minutes='60min'):
 
         #####################
         ### rolling window ##
@@ -325,7 +325,7 @@ class ParkingModel(Model):
         return df
 
 
-    def normalize(df):
+    def normalize(self, df):
 
         #####################
         # min-max normalize #
@@ -347,12 +347,12 @@ class ParkingModel(Model):
         del minmaxed_occupancy
         return df
 
-    def preprocess_data(df, request):
+    def preprocess_data(self, df, request):
 
-        df = select_features(df)
-        df = encode_features(df)
-        df = roll_time_window(df, rolling_minutes='60min')
-        df = normalize(df)
+        df = self.select_features(df)
+        df = self.encode_features(df)
+        df = self.roll_time_window(df, rolling_minutes='60min')
+        df = self.normalize(df)
 
 
         ##################################
@@ -382,9 +382,9 @@ class ParkingModel(Model):
         #####################          
         series = TimeSeries.from_series(df.occupancy_percentage['2022-05-01' :'2022-10-31'])
         series = series.stack(TimeSeries.from_series(df.Temperature['2022-05-01' :'2022-10-31']))
-        series = series.stack(TimeSeries.from_series(get_daily_max(df.Temperature['2022-05-01' :'2022-11-01'])))
+        series = series.stack(TimeSeries.from_series(self.get_daily_max(df.Temperature['2022-05-01' :'2022-11-01'])))
         series = series.stack(TimeSeries.from_series(df.PrecipitationChance['2022-05-01' :'2022-10-31']))
-        series = series.stack(TimeSeries.from_series(get_daily_sum(df.PrecipitationChance['2022-05-01' :'2022-11-01'])))
+        series = series.stack(TimeSeries.from_series(self.get_daily_sum(df.PrecipitationChance['2022-05-01' :'2022-11-01'])))
         series = series.stack(TimeSeries.from_series(df.is_holiday['2022-05-01' :'2022-10-31']))
         series = series.stack(TimeSeries.from_series(df.is_weekend['2022-05-01' :'2022-10-31']))
 
@@ -423,9 +423,35 @@ class ParkingModel(Model):
         ## read & preprocess data ##
         ############################
         parkingdata = self.load_parking_data(request)
-        events = self.load_calendar_data()
         hourly_weather = self.load_hourly_weather_data()
+        events = self.load_calendar_data()
+
+        # merg all the data
         df = self.merge_data(parkingdata, hourly_weather, events)
+
+        #parkingdata["occupancy_percentage"] = np.round((1-(parkingdata.vacant_spaces / parkingdata.parking_capacity))*100, 2)
+
+        #parkingdata['date'] = parkingdata['valid_from'].dt.date
+        #parkingdata['hour'] = parkingdata['valid_from'].dt.hour
+
+        ## add the weather data
+        #hourly_weather['date'] = hourly_weather['valid_from'].dt.date
+        #hourly_weather['hour'] = hourly_weather['valid_from'].dt.hour
+
+        #df_merged = parkingdata.merge(hourly_weather, on=['date', 'hour'], how='left')
+
+        #if "valid_from_y" in df_merged.columns: del df_merged["valid_from_y"]
+
+        #df_merged = df_merged.rename(columns={'valid_from_x': 'valid_from'})
+
+        ## now add events
+        #events['date'] = events['Start date'].dt.date
+        #events["Name"] = events["Name"].values.astype('str')
+
+        #df_merged = df_merged.merge(events, on=['date'], how='left')
+        #df = df_merged.copy()
+        #del df_merged
+
         series = self.preprocess_data(df, request)
 
 
@@ -462,8 +488,8 @@ class ParkingModel(Model):
                                         future_covariates=future_cov,
                                         n=1*24*7)
             
-        elif (GARAGE_NAMES[request]==1==1 
-            or GARAGE_NAMES[request]==1==2):
+        elif (GARAGE_NAMES[request]==1 
+            or GARAGE_NAMES[request]==2):
             result = self.model.predict(series=input_array,
                                         past_covariates=past_cov,
                                         future_covariates=future_cov,
