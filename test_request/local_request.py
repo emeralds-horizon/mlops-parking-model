@@ -1,12 +1,12 @@
 import json
-
 import requests
 
 # URL of the model prediction endpoint
 url = "http://localhost:8080/v1/models/parking-model:predict"
 
 # Data to be sent for prediction
-data = {"garage": "Garage Kurhaus (Den Haag)"}
+GARAGE_NAMES = ['Garage Kurhaus (Den Haag)', 'Garage Nieuwe Parklaan (Den Haag)', 'Garage Strand (Den Haag)']
+data = {"garage": GARAGE_NAMES[2]}
 
 # Convert data to JSON
 json_data = json.dumps(data)
