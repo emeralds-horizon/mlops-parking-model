@@ -88,7 +88,7 @@ jobs:
             --from-literal=MLOPS_PLATFORM_USERNAME_PRODUCTION=${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
             --from-literal=MLOPS_PLATFORM_PASSWORD_PRODUCTION=${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
             --from-literal=DATA_PATH=${{ secrets.DATA_PATH }}
-            --from-literal=ARGELEO_PASS=${{ secrets.ARGELEO_PASS}}
+            --from-literal=ARGALEO_PASS=${{ secrets.ARGALEO_PASS}}
 
       - name: Remove existing InferenceService if it exists
         run: |
