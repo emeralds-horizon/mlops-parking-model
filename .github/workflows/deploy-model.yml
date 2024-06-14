@@ -87,6 +87,8 @@ jobs:
             --from-literal=MODEL_PATH=${{ secrets.MODEL_PATH }}
             --from-literal=MLOPS_PLATFORM_USERNAME_PRODUCTION=${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
             --from-literal=MLOPS_PLATFORM_PASSWORD_PRODUCTION=${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
+            --from-literal=DATA_PATH=${{ secrets.DATA_PATH }}
+            --from-literal=ARGELEO_PASS=${{ secrets.ARGELEO_PAS}}
 
       - name: Remove existing InferenceService if it exists
         run: |
@@ -178,15 +180,23 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install u8darts
+        pip install minio
 
-    - name: Sleep for 30 seconds # Wait for the model to be deployed
-      run: sleep 30
+    - name: Sleep for 6 minutes # Wait for the model to be deployed
+      run: sleep 300
 
     - name: Check URL
       run: python test_request/kserve_request_production.py
       env:
         MLOPS_PLATFORM_USERNAME_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
         MLOPS_PLATFORM_PASSWORD_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
+        MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+        MINIO_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+        MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
+        MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
+        DATA_PATH: ${{ secrets.DATA_PATH }}
+        ARGALEO_PASS: ${{ secrets.ARGALEO_PASS }}
 
   check-deployment-python310:
     name: Check if the endpoint is up for python 3.10
@@ -206,12 +216,21 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install u8darts
+        pip install minio
 
-    - name: Sleep for 30 seconds # Wait for the model to be deployed
-      run: sleep 30
+    - name: Sleep for 6 minutes # Wait for the model to be deployed
+      run: sleep 300
 
     - name: Check URL
       run: python test_request/kserve_request_production.py
       env:
         MLOPS_PLATFORM_USERNAME_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_USERNAME_PRODUCTION }}
-        MLOPS_PLATFORM_PASSWORD_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}
+        MLOPS_PLATFORM_PASSWORD_PRODUCTION: ${{ secrets.MLOPS_PLATFORM_PASSWORD_PRODUCTION }}        
+        MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+        MINIO_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_ACCESS_KEY }}
+        MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
+        MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
+        DATA_PATH: ${{ secrets.DATA_PATH }}
+        ARGALEO_PASS: ${{ secrets.ARGALEO_PASS }}
+        
