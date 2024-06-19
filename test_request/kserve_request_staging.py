@@ -5,6 +5,12 @@ import os
 import requests
 from bs4 import BeautifulSoup
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv() 
+except:
+    pass
+
 logging.basicConfig(level=logging.INFO)
 
 ################################
