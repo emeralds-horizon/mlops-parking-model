@@ -16,7 +16,7 @@ RUN SNIPPET="export PROMPT_COMMAND='history -a' && export HISTFILE=/commandhisto
     && echo "$SNIPPET" >> "/root/.bashrc"
 
 RUN pip install --no-cache-dir --upgrade pip
-RUN pip install poetry==1.8.2
+RUN pip install poetry==1.8.3
 
 COPY poetry.lock poetry.lock
 COPY pyproject.toml pyproject.toml
