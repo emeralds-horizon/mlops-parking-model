@@ -4,7 +4,7 @@ Template repository for model deployment in MLOps platform
 
 ## Authors
 
-ATOS
+ATOS-Eviden
 
 ## Things to Keep in Mind
 
