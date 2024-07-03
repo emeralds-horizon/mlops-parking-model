@@ -11,7 +11,7 @@ from minio import Minio
 import pandas as pd
 import numpy as np
 import joblib
-import json
+import psycopg2
 from darts import TimeSeries
 from darts.utils.missing_values import fill_missing_values
 
@@ -21,6 +21,7 @@ MINIO_ACCESS_KEY = os.environ['MINIO_ACCESS_KEY']
 MINIO_SECRET_ACCESS_KEY = os.environ['MINIO_SECRET_ACCESS_KEY']
 MINIO_API_URL = os.environ['MINIO_API_URL']
 MINIO_BUCKET = os.environ['MINIO_BUCKET']
+ARGALEO_PASS = os.environ['ARGALEO_PASS']
 
 FOLDER_PREFIX = 'uc1/'
 
@@ -34,11 +35,23 @@ DATA_PATH_PARKING = FOLDER_PREFIX+'parkingdata.csv'
 DATA_PATH_EVENTS = FOLDER_PREFIX+'TheHague_EventHolidayCalendar2022_reformatted.xlsx'
 DATA_PATH_WEATHER = FOLDER_PREFIX+'Weather_Scheveningen_2020-07-01_2023-07-25_hourly.json'
 
+# TODO: Jeroen should give us updated calendar for 2021, 2024
+HAS_EVENT_CALENDAR = False
+
 # Parking names
 GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0,
                 'Garage Nieuwe Parklaan (Den Haag)': 1,
                 'Garage Strand (Den Haag)': 2}
 
+# DB parameters:
+DB_PARAMS = {
+    'database': 'mobility',
+    'user': 'consumer',
+    'password': ARGALEO_PASS,
+    'host': 'c-digitwinlabs1.zrz5liyvusc3dk.postgres.cosmos.azure.com',
+    'port': 5432,
+    'sslmode' : 'require'
+}
 
 class ParkingModel(Model):
     """
@@ -92,6 +105,32 @@ class ParkingModel(Model):
             )
 
 
+    def fix_length(self, series1, series2):
+        if len(series1) != len(series2):
+
+            import datetime
+            def generate_datetimes(date_from_str=str(series1.index.date.max()), days=10):
+                date_from = datetime.datetime.strptime(date_from_str, '%Y-%m-%d')
+                for hour in range(24*days):
+                    yield date_from + datetime.timedelta(hours=hour)
+
+
+            hourly_index = []
+            first_hour = True
+            for date in generate_datetimes():
+                if first_hour:
+                    first_hour = False
+                    continue
+
+                hourly_index.append(date.strftime('%Y-%m-%d %H:%M:%S'))
+
+            series1 = pd.DataFrame(series1).append(pd.DataFrame(index=hourly_index))
+            series1.index = pd.to_datetime(series1.index)
+
+        series1 = series1[:series2.index.max()]
+        
+        return series1
+
     def get_daily_max(self, series, name='Temperature'):
         tmp = series.copy()
         tmp = tmp.groupby(tmp.index.date).max()
@@ -99,7 +138,9 @@ class ParkingModel(Model):
         tmp = tmp.rename(columns={name:f'Daily_max_{name}'})
         tmp.index = pd.to_datetime(tmp.index)
         tmp = tmp.resample(rule='1H').max()
-        tmp = tmp.fillna(method='ffill')[:-1]
+        
+        tmp = self.fix_length(tmp, series)
+        tmp = tmp.fillna(method='ffill')
         return tmp
 
 
@@ -110,36 +151,65 @@ class ParkingModel(Model):
         tmp = tmp.rename(columns={name:f'Daily_{name}'})  # Daily_PrecipitationChance
         tmp.index = pd.to_datetime(tmp.index)
         tmp = tmp.resample(rule='1H').max()
-        tmp = tmp.fillna(method='ffill')[:-1]
+
+        tmp = self.fix_length(tmp, series)
+        tmp = tmp.fillna(method='ffill')
         return tmp
 
 
-    def load_parking_data(self, request):
-        df = None
-        response = self.minio_client.get_object(MINIO_BUCKET, DATA_PATH_PARKING)
-        with io.BytesIO(response.data) as f:
-            df = pd.read_csv(f, sep=';')
+    def fetch_data_from_db(self, query, db_params):
+        try:
+            conn = psycopg2.connect(**db_params)
+            cursor = conn.cursor()
+            cursor.execute(query)
+            
+            rows = cursor.fetchall()
+            colnames = [desc[0] for desc in cursor.description]
+            df = pd.DataFrame(rows, columns=colnames)
 
+        except (Exception, psycopg2.DatabaseError) as error:
+            print(f"Error: {error}")
+            df = None
+        finally:
+            if cursor:
+                cursor.close()
+            if conn:
+                conn.close()
+
+        return df
+
+
+    def load_parking_data(self, request):
+        # only get the three parkings that we have
+        parking_query = """ 
+        SELECT
+        *
+        FROM (
+        SELECT identifier AS rn, parking_name 
+        FROM public.parking_facility
+        ) a
+        JOIN (
+        SELECT *, parking_facility_identifier AS rn
+        FROM public.parking_facility_occupancy
+        WHERE timestamp_utc >= CURRENT_DATE-7
+        ) b
+        ON a.rn = b.rn
+        ORDER BY timestamp_utc ASC
+        """
+        
+        df = self.fetch_data_from_db(parking_query, DB_PARAMS)
+        
+        # format='%d%b%Y:%H:%M:%S.%f'
+        df['timestamp_utc'] = pd.to_datetime(df['timestamp_utc']) 
 
         df["parking_name"] = df["parking_name"].values.astype('str')
-        df["is_error"] = df["is_error"].values.astype('str')
-        df["is_full"] = df["is_full"].values.astype('str')
-        df["is_open"] = df["is_open"].values.astype('str')
-
-        df["vacant_spaces"] = df["vacant_spaces"].values.astype(float)
+        df["vacant_spaces"] = df["min_vacant_spaces"].values.astype(float)
         df["parking_capacity"] = df["parking_capacity"].values.astype(float)
 
-        # a random day in the future to replace with infinity
-        df.loc[df['valid_to'] =='infinity', 'valid_to'] = '2025-06-01 10:00:00.000000+00:00' 
-
-        # format='%d%b%Y:%H:%M:%S.%f'
-        df['valid_from'] = pd.to_datetime(df['valid_from']) 
-        df['valid_to'] = pd.to_datetime(df['valid_to'])
-
         df = df.dropna(axis=1, how='all')
-        df = df.loc[df['is_error'] == 'f']
-        df = df[df['parking_capacity'].notna()]
+        df = df.loc[df['has_error'] == False]
 
+        df = df[['timestamp_utc', 'parking_name', 'vacant_spaces', 'parking_capacity']]
 
         if request == 'Garage Kurhaus (Den Haag)':
             df = df[df.parking_name==request].copy()
@@ -147,53 +217,33 @@ class ParkingModel(Model):
         return df
 
 
-    def load_calendar_data(self):
+    def load_hourly_weather_data(self): #+7 - 14 or -7
+        hourly_weather_query = """ SELECT * FROM public.weather_location_data 
+                            WHERE weather_location_id = 'beb2960c-9ab1-4b93-95d5-fe95f72fa19a' and
+                            timestamp_utc >= CURRENT_DATE+7 - 14
+                            ORDER BY weather_location_id ASC, timestamp_utc ASC;"""
 
-        df = None
-        response = self.minio_client.get_object(MINIO_BUCKET, DATA_PATH_EVENTS)
-        with io.BytesIO(response.data) as f:
-            df = pd.read_excel(f)
-
-        df['Start date'] = pd.to_datetime(df['Start date'])
-        df['End date'] = pd.to_datetime(df['End date'])
+        df = self.fetch_data_from_db(hourly_weather_query, DB_PARAMS)
+        df['timestamp_utc'] = pd.to_datetime(df['timestamp_utc'])
+        
         return df
 
 
-    def load_hourly_weather_data(self):
-
-        df = None
-        response = self.minio_client.get_object(MINIO_BUCKET, DATA_PATH_WEATHER)
-        with io.BytesIO(response.data) as f:
-            df = json.load(f)
-
-        df = pd.DataFrame(df["Data"])
-
-        df['valid_from'] = pd.to_datetime(df['ValidDt'])
-        return df
-
-
-    def merge_data(self, df1, df2, df3):
+    def merge_data(self, df1, df2, request):
         df1["occupancy_percentage"] = np.round((1-(df1.vacant_spaces / df1.parking_capacity))*100, 2)
 
-        df1['date'] = df1['valid_from'].dt.date
-        df1['hour'] = df1['valid_from'].dt.hour
+        df1 = df1.rename(columns={'timestamp_utc': 'timestamp'})
+        df1 = df1.set_index('timestamp')
+        df2 = df2.rename(columns={'timestamp_utc': 'timestamp'})
+        df2 = df2.set_index('timestamp')
+        
+        df_merged = df1.join(df2, how='outer')
 
-        # add the weather data
-        df2['date'] = df2['valid_from'].dt.date
-        df2['hour'] = df2['valid_from'].dt.hour
-
-        df_merged = df1.merge(df2, on=['date', 'hour'], how='left')
-
-        if "valid_from_y" in df_merged.columns: del df_merged["valid_from_y"]
-
-        df_merged = df_merged.rename(columns={'valid_from_x': 'valid_from'})
-
-        # now add events
-        df3['date'] = df3['Start date'].dt.date
-        df3["Name"] = df3["Name"].values.astype('str')
-
-        df_merged = df_merged.merge(df3, on=['date'], how='left')
-
+        df_merged['parking_name'] = df_merged['parking_name'].fillna(request)
+        df_merged = df_merged[df_merged['parking_name'].isin(GARAGE_NAMES.keys())]
+        
+        
+        df_merged = df_merged.reset_index()
 
         return df_merged
 
@@ -202,45 +252,43 @@ class ParkingModel(Model):
         #####################
         # Feature selection #
         #####################
-        remove_cols = ['valid_to', 'is_error', 'is_full', 'is_open', 'date',
-                    'hour', 'ValidDt', 'Type', 'Comment',
-                    'Info', 'Start date', 'End date', 'Expected visitors',
-                    'PrecipitationRate', 'vacant_spaces', 'duration_minutes']
+        df = df.rename(columns={
+            'temperature_celcius':'Temperature',
+            'precipitation_chance_percentage':'PrecipitationChance',
+            'winddirection_degrees':'WindDirection',
+            'cloudcover_percentage':'CloudCover',
+            'windspeed_beaufort':'WindSpeed'
+        })
+        
+        keep_cols = ['parking_name',
+                    'occupancy_percentage',
+                    'Temperature',
+                    'PrecipitationChance',
+                    'WindDirection',
+                    'CloudCover',
+                    'WindSpeed']
 
         # drop the uninformative columns
-        for col in remove_cols:
-            try:
-                del df[col]
-            except Exception as e:
-                print("There is no column {} to delete.".format(col))
+        df = df[['timestamp']+keep_cols]
 
-
-        # remove the minimum capacities --> returns the boolean warning:
-        # Boolean Series key will be reindexed to match DataFrame index.
-        # remove the one parking with different capacities
-        df = df[df.parking_capacity != 132
-                            ][df.parking_capacity != 133
-                            ][df.parking_capacity != 76
-                            ][df.parking_name!="Terrein Zwarte Pad (Den Haag)"] 
-
-        del df["parking_capacity"]
-
-        df = df.rename(columns={'valid_from': 'timestamp'})
         return df.set_index('timestamp').sort_index()
 
-
-    def encode_features(self, df):
+    def encode_features(self, df, request):
 
         # encode parking names
         parking_name_encoded = []
         for pn in df.parking_name.values:
-            parking_name_encoded.append(GARAGE_NAMES[pn])
+            if str(pn) != 'nan':
+                parking_name_encoded.append(GARAGE_NAMES[pn])
+            else:
+                parking_name_encoded.append(GARAGE_NAMES[request])
 
         df['parking_name'] = parking_name_encoded
 
         # encode name into if exist then 1
-        df['is_holiday'] = df.Name.notna().astype(int)
-        del df['Name']
+        if 'Name' in df.columns:
+            df['is_holiday'] = df.Name.notna().astype(int)
+            del df['Name']
 
         # encode day of the week
         encoded_dows = []
@@ -293,19 +341,12 @@ class ParkingModel(Model):
             rolling_minutes).mean().bfill().droplevel("parking_name")['WindSpeed'].values
 
 
-        resampled_df["is_holiday"] = df.groupby("parking_name").rolling(
-            rolling_minutes).max().bfill().droplevel("parking_name")['is_holiday'].values
-
-        resampled_df["is_weekend"] = df.groupby("parking_name").rolling(
-            rolling_minutes).max().bfill().droplevel("parking_name")['is_weekend'].values
-
-
         resampled_df = resampled_df.sort_index()
         resampled_df["parking_name"] = df["parking_name"].values   
 
         df = resampled_df.copy()
         del resampled_df
-
+        
         return df
 
 
@@ -314,27 +355,29 @@ class ParkingModel(Model):
         #####################
         # min-max normalize #
         #####################    
-        df = df.reset_index()
+        #df = df.set_index('timestamp')
+        parking_names = df.parking_name.values
 
-        grouper = df.groupby('parking_name')['occupancy_percentage']                                                                          
-        maxes = grouper.transform('max')                                                                                   
-        mins = grouper.transform('min') 
+        train_mins = None
+        response = self.minio_client.get_object(MINIO_BUCKET, FOLDER_PREFIX+'train_mins.csv')
+        with io.BytesIO(response.data) as f:
+            train_mins = pd.read_csv(f).set_index('index').astype('float32')
 
-        minmaxed_occupancy = df.assign(occupancy_percentage=(df.occupancy_percentage - mins)/(maxes - mins)) 
-
-        df = df.set_index('timestamp')
-
-        df = (df-df.min())/(df.max()-df.min())
-        df["occupancy_percentage"] = minmaxed_occupancy.occupancy_percentage.values
-        df["parking_name"] = minmaxed_occupancy.parking_name.values
-
-        del minmaxed_occupancy
+        train_maxes = None
+        response = self.minio_client.get_object(MINIO_BUCKET, FOLDER_PREFIX+'train_maxes.csv')
+        with io.BytesIO(response.data) as f:
+            train_maxes = pd.read_csv(f).set_index('index').astype('float32')
+        
+        df = (df-train_mins.T.min())/(train_maxes.T.max()-train_mins.T.min())
+        df["parking_name"] = parking_names
+        
         return df
+
 
     def preprocess_data(self, df, request):
 
         df = self.select_features(df)
-        df = self.encode_features(df)
+        df = self.encode_features(df, request)
         df = self.roll_time_window(df, rolling_minutes='60min')
         df = self.normalize(df)
 
@@ -360,28 +403,41 @@ class ParkingModel(Model):
         #####################         
         df = df.resample(rule='1H').max()
 
-
         #####################
         ## to darts series ## 
         #####################          
-        series = TimeSeries.from_series(df.occupancy_percentage['2022-05-01' :'2022-10-31'])
-        series = series.stack(TimeSeries.from_series(df.Temperature['2022-05-01' :'2022-10-31']))
-        series = series.stack(TimeSeries.from_series(self.get_daily_max(df.Temperature['2022-05-01' :'2022-11-01'])))
-        series = series.stack(TimeSeries.from_series(df.PrecipitationChance['2022-05-01' :'2022-10-31']))
-        series = series.stack(TimeSeries.from_series(self.get_daily_sum(df.PrecipitationChance['2022-05-01' :'2022-11-01'])))
-        series = series.stack(TimeSeries.from_series(df.is_holiday['2022-05-01' :'2022-10-31']))
-        series = series.stack(TimeSeries.from_series(df.is_weekend['2022-05-01' :'2022-10-31']))
+        series = TimeSeries.from_series(df.occupancy_percentage)
+        series = series.stack(TimeSeries.from_series(df.Temperature))
+        series = series.stack(TimeSeries.from_series(df.PrecipitationChance))
+
+        if HAS_EVENT_CALENDAR:
+            series = series.stack(TimeSeries.from_series(df.holidays))
+        else:
+            series = series.add_holidays("NL")
+            series = TimeSeries.from_series(series.pd_dataframe().rename(
+                columns={"holidays":"is_holiday"})) 
+
+        series = series.stack(TimeSeries.from_series(df.is_weekend))
+
+        series = series.stack(TimeSeries.from_series(self.get_daily_max(df.Temperature)))
+        series = series.stack(TimeSeries.from_series(self.get_daily_sum(df.PrecipitationChance)))
 
 
         ##################################
         # add the circular garage effect # 
         ##################################     
         if GARAGE_NAMES[request]==1:
-            series = series.stack(TimeSeries.from_series(kurhaus_op.kurhaus_op['2022-05-01' :'2022-10-31']))
+            series = series.stack(TimeSeries.from_series(self.fix_length(kurhaus_op.kurhaus_op,
+                                                                    series.pd_dataframe()
+                                                                ).resample(rule='1H').max()))
 
         if GARAGE_NAMES[request]==2:
-            series = series.stack(TimeSeries.from_series(kurhaus_op.kurhaus_op['2022-05-01' :'2022-10-31']))
-            series = series.stack(TimeSeries.from_series(parklaan_op.parklaan_op['2022-05-01' :'2022-10-31']))
+            series = series.stack(TimeSeries.from_series(self.fix_length(kurhaus_op.kurhaus_op,
+                                                                    series.pd_dataframe()
+                                                                ).resample(rule='1H').max()))
+            series = series.stack(TimeSeries.from_series(self.fix_length(parklaan_op.parklaan_op,
+                                                                    series.pd_dataframe()
+                                                                ).resample(rule='1H').max()))
 
 
         #######################
@@ -406,12 +462,17 @@ class ParkingModel(Model):
         ############################
         ## read & preprocess data ##
         ############################
+        #parkingdata = self.load_parking_data(request)
+        #hourly_weather = self.load_hourly_weather_data()
+        #events = self.load_calendar_data()
+
         parkingdata = self.load_parking_data(request)
         hourly_weather = self.load_hourly_weather_data()
-        events = self.load_calendar_data()
+
 
         # merg all the data
-        df = self.merge_data(parkingdata, hourly_weather, events)
+        #df = self.merge_data(parkingdata, hourly_weather, events)
+        df = self.merge_data(parkingdata, hourly_weather, request)
 
         series = self.preprocess_data(df, request)
 
