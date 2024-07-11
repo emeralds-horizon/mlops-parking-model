@@ -1,3 +1,5 @@
+### VS Code model.py
+
 import io
 import logging
 import os
@@ -124,7 +126,11 @@ class ParkingModel(Model):
 
                 hourly_index.append(date.strftime('%Y-%m-%d %H:%M:%S'))
 
-            series1 = pd.DataFrame(series1).append(pd.DataFrame(index=hourly_index))
+            # for pandas >1.5.*
+            series1 = pd.concat([pd.DataFrame(series1), pd.DataFrame(index=hourly_index)])
+        
+            # deprected since 1.5.2
+            #series1 = pd.DataFrame(series1).append(pd.DataFrame(index=hourly_index))
             series1.index = pd.to_datetime(series1.index)
 
         series1 = series1[:series2.index.max()]
@@ -481,25 +487,40 @@ class ParkingModel(Model):
         ## build encoders & covariates ##
         #################################
 
-        future_cov = series["Daily_max_Temperature"].stack(
+        if GARAGE_NAMES[request]==0:
+            past_cov=series["Daily_max_Temperature"].stack(
+                series["Daily_PrecipitationChance"]).stack(
+                series["is_holiday"]).stack(
+                series["is_weekend"])
+            
+        elif GARAGE_NAMES[request]==1:
+            past_cov=series["kurhaus_op"].stack(series["Daily_max_Temperature"]).stack(
             series["Daily_PrecipitationChance"]).stack(
             series["is_holiday"]).stack(
             series["is_weekend"])
 
-        if GARAGE_NAMES[request]==1:
-            past_cov=series["kurhaus_op"]
-
-        if GARAGE_NAMES[request]==2:
+        elif GARAGE_NAMES[request]==2:
             past_cov=series["kurhaus_op"].stack(
-                series["parklaan_op"])
+                series["parklaan_op"]).stack(series["Daily_max_Temperature"]).stack(
+            series["Daily_PrecipitationChance"]).stack(
+            series["is_holiday"]).stack(
+            series["is_weekend"])
 
-        input_array = series['occupancy_percentage']
+        future_cov = series["Daily_max_Temperature"].stack(
+                        series["Daily_PrecipitationChance"]).stack(
+                        series["is_holiday"]).stack(
+                        series["is_weekend"])
+
+        input_array = TimeSeries.from_series(series['occupancy_percentage'].pd_dataframe()[:pd.Timestamp.today()])
+        print(series['occupancy_percentage'].pd_dataframe()[:pd.Timestamp.today()])
 
         #predict
         result = None
         self.model = self.model_list[GARAGE_NAMES[request]]
+        
         if GARAGE_NAMES[request]==0:
             result = self.model.predict(series=input_array,
+                                        past_covariates=past_cov,
                                         future_covariates=future_cov,
                                         n=1*24*7)
             
