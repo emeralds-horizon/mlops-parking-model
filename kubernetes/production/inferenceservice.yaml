@@ -58,4 +58,3 @@ spec:
                   values:
                     - "kubeflow-cluster-1"
                     - "kubeflow-cluster-2"
-                    - "k8sworker1"
