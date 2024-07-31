@@ -48,3 +48,14 @@ spec:
                 key: ARGALEO_PASS
     imagePullSecrets:
         - name: github-container-registry
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: "kubernetes.io/hostname"
+                  operator: In
+                  values:
+                    - "kubeflow-cluster-1"
+                    - "kubeflow-cluster-2"
+                    - "k8sworker1"
