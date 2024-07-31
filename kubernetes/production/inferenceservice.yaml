@@ -41,5 +41,10 @@ spec:
               secretKeyRef:
                 name: model-secrets
                 key: MODEL_PATH
+          - name: ARGALEO_PASS
+            valueFrom:
+              secretKeyRef:
+                name: model-secrets
+                key: ARGALEO_PASS
     imagePullSecrets:
         - name: github-container-registry
