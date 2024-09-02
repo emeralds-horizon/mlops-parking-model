@@ -564,8 +564,11 @@ class ParkingModel(Model):
         else:
             result = f"No predition possible for {request}"
 
-        result = TimeSeries.from_series(np.clip(result.pd_dataframe()['occupancy_percentage'], a_min=0.0, a_max=1))
-        result = np.array(result.pd_dataframe().reset_index())
+        result = TimeSeries.from_series(np.clip(result.pd_dataframe()['occupancy_percentage'],
+                                           a_min=0., a_max=1))
+        result = result.pd_dataframe().reset_index()
+        result['timestamp'] = [x.isoformat() for x in result['timestamp']]
+        result = np.array(result)
         return {"prediction": result}
 
 
