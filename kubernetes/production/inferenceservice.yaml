@@ -10,8 +10,8 @@ spec:
         imagePullPolicy: Always
         resources:
           limits:
-            cpu: 240m
-            memory: 250Mi
+            cpu: 1
+            memory: 1Gi
           requests:
             cpu: 100m
             memory: 100Mi
@@ -41,5 +41,20 @@ spec:
               secretKeyRef:
                 name: model-secrets
                 key: MODEL_PATH
+          - name: ARGALEO_PASS
+            valueFrom:
+              secretKeyRef:
+                name: model-secrets
+                key: ARGALEO_PASS
     imagePullSecrets:
         - name: github-container-registry
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: "kubernetes.io/hostname"
+                  operator: In
+                  values:
+                    - "kubeflow-cluster-1"
+                    - "kubeflow-cluster-2"
