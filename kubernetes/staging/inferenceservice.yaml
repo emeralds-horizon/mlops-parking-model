@@ -19,32 +19,32 @@ spec:
           - name: MINIO_ACCESS_KEY
             valueFrom:
               secretKeyRef:
-                name: model-secrets
+                name: model-secrets-parking-model
                 key: MINIO_ACCESS_KEY
           - name: MINIO_SECRET_ACCESS_KEY
             valueFrom:
               secretKeyRef:
-                name: model-secrets
+                name: model-secrets-parking-model
                 key: MINIO_SECRET_ACCESS_KEY
           - name: MINIO_API_URL
             valueFrom:
               secretKeyRef:
-                name: model-secrets
+                name: model-secrets-parking-model
                 key: MINIO_API_URL
           - name: MINIO_BUCKET
             valueFrom:
               secretKeyRef:
-                name: model-secrets
+                name: model-secrets-parking-model
                 key: MINIO_BUCKET
           - name: MODEL_PATH
             valueFrom:
               secretKeyRef:
-                name: model-secrets
+                name: model-secrets-parking-model
                 key: MODEL_PATH
           - name: ARGALEO_PASS
             valueFrom:
               secretKeyRef:
-                name: model-secrets
+                name: model-secrets-parking-model
                 key: ARGALEO_PASS
     imagePullSecrets:
         - name: github-container-registry
