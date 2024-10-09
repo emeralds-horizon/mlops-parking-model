@@ -2,7 +2,7 @@
 name = "mlops-parking-model"
 version = "0.1.0"
 description = ""
-authors = ["Yerhard Lalangui Fernandez <yerhard.lalangui@eviden.com>", "Andres Cardoso Cordero <andres.cardoso@eviden.com>"]
+authors = ["Andres Cardoso Cordero <andres.cardoso@eviden.com>"]
 
 [tool.poetry.dependencies]
 python = ">=3.10,<3.12"
@@ -16,6 +16,11 @@ openpyxl = "3.1.*"
 psycopg2-binary = "^2.9.9"
 u8darts = "0.29.0"
 pandas = "1.5.3"
+requests = "^2.31"        # Added requests
+
+[tool.poetry.dev-dependencies]
+pytest = "^7.4"
+pytest-mock = "^3.11"
 
 [tool.black]
 line-length = 120

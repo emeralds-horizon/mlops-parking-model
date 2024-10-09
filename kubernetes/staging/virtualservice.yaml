@@ -31,4 +31,8 @@ spec:
         host: knative-local-gateway.istio-system.svc.cluster.local
         port:
           number: 80
+      headers:
+          response:
+            add:
+              request-type: model-inference
       weight: 100

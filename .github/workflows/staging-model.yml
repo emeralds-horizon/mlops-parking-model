@@ -62,14 +62,14 @@ jobs:
 
       - name: Remove existing secrets if it exists
         run: |
-            echo "Checking for secrets resource ${{ env.NAMESPACE }}"
-            EXISTS=$(kubectl get secrets -n ${{ env.NAMESPACE }} --no-headers=true --ignore-not-found | grep "^model-secrets" || true)
+            echo "Checking for secrets resource"
+            EXISTS=$(kubectl get secrets -n ${{ env.NAMESPACE }} --no-headers=true --ignore-not-found | grep "^model-secrets-parking-model" || true)
             if [ -n "$EXISTS" ]; then
-              echo "secrets resource matching 'model-secrets*' found."
-              echo "Deleting existing secrets model-secrets resource"
-              kubectl delete secrets model-secrets -n ${{ env.NAMESPACE }} || true
+              echo "secrets resource matching 'model-secrets-parking-model*' found."
+              echo "Deleting existing secrets model-secrets-parking-model resource"
+              kubectl delete secrets model-secrets-parking-model -n ${{ env.NAMESPACE }} || true
             else
-              echo "secrets model-secrets resource does not exist, proceeding with deployment."
+              echo "secrets model-secrets-parking-model resource does not exist, proceeding with deployment."
             fi
 
       - name: Deploy model secrets
@@ -77,7 +77,7 @@ jobs:
         with:
           namespace: ${{ env.NAMESPACE }}
           secret-type: 'generic'
-          secret-name: model-secrets
+          secret-name: model-secrets-parking-model
           ############################################# Define Secrets here and set them in GitHub
           arguments: |
             --from-literal=MINIO_ACCESS_KEY=${{ secrets.MINIO_ACCESS_KEY }}
@@ -109,58 +109,33 @@ jobs:
           ######################################### Define manifests to deploy except ingressroute
           manifests: |
             kubernetes/staging/inferenceservice.yaml
-          #
+
+      # Wait for InferenceService to be ready
+      - name: Wait for InferenceService to be ready
+        run: |
+          echo "Waiting for InferenceService ${{ env.MODEL_NAME }} to be ready..."
+          kubectl wait --for=condition=Ready inferenceservice/${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }} --timeout=300s
+
+      # Delete KServe-managed VirtualService
+      - name: Delete KServe-managed VirtualService
+        run: |
+          echo "Deleting KServe-managed VirtualService..."
+          kubectl delete virtualservice ${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }} || true
+
+      # Deploy custom VirtualService
+      - name: Deploy custom VirtualService to the Kubernetes cluster
+        uses: azure/k8s-deploy@v1
+        with:
+          namespace: ${{ env.NAMESPACE }}
+          manifests: |
+            kubernetes/staging/virtualservice.yaml
+
       - name: Deploy Ingressroute to the Kubernetes cluster
         uses: azure/k8s-deploy@v1
         with:
           namespace: istio-system
           manifests: |
             kubernetes/staging/ingressroute.yaml
-
-      - name: Check if model virtualservice resource exists
-        run: |
-          RESOURCE_FOUND="false"
-          MAX_RETRIES=60
-          RETRY_INTERVAL=5 # seconds
-
-          for i in $(seq 1 $MAX_RETRIES); do
-            echo "Checking for virtualservice resource (Attempt $i/$MAX_RETRIES)"
-            EXISTS=$(kubectl get virtualservice -n ${{ env.NAMESPACE }} --no-headers=true | grep "^${{ env.MODEL_NAME }}" || true)
-            if [ -n "$EXISTS" ]; then
-              echo "Virtualservice Resource matching '${{ env.MODEL_NAME }}*' found."
-              echo "Checking if ${{ env.MODEL_NAME }} virtualservice has been created..."
-              sleep 30
-              EXISTS_VS=$(kubectl get virtualservice ${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }} --ignore-not-found)
-              if [ -n "$EXISTS_VS" ]; then
-                echo "Virtualservice ${{ env.MODEL_NAME }} resource already exists, skipping deployment."
-                echo "SKIP_VIRTUALSERVICE_DEPLOY=true" >> $GITHUB_ENV
-              else
-                echo "Virtualservice ${{ env.MODEL_NAME }} resource does not exist, proceeding with deployment."
-                echo "SKIP_VIRTUALSERVICE_DEPLOY=false" >> $GITHUB_ENV
-              fi
-              RESOURCE_FOUND="true"
-              break
-            else
-              echo "Virtualservice resource not found, waiting for $RETRY_INTERVAL seconds."
-              sleep $RETRY_INTERVAL
-            fi
-          done
-
-          if [ "$RESOURCE_FOUND" = "false" ]; then
-            echo "Resource virtualservice not found after waiting. Exiting with error."
-            # kubectl delete secrets model-secrets -n ${{ env.NAMESPACE }}
-            # kubectl delete inferenceservice ${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }}
-            # kubectl delete ingressroute ${{env.INGRESS_ROUTE_NAME }} -n istio-system
-            exit 1
-          fi
-
-      - name: Deploy model virtualservice to the Kubernetes cluster
-        if: env.SKIP_VIRTUALSERVICE_DEPLOY == 'false'
-        uses: azure/k8s-deploy@v1
-        with:
-          namespace: ${{ env.NAMESPACE }}
-          manifests: |
-            kubernetes/staging/virtualservice.yaml
 
   check-deployment-python308:
     name: Check if the endpoint is up for python 3.8
@@ -180,14 +155,19 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install requests pytest pytest-mock
         pip install u8darts
         pip install minio
 
-    - name: Sleep for for 6 minutes # Wait for the model to be deployed
+    - name: Set PYTHONPATH
+      run: echo "PYTHONPATH=${GITHUB_WORKSPACE}" >> $GITHUB_ENV
+
+    - name: Sleep for 6 minutes # Wait for the model to be deployed
       run: sleep 300
 
     - name: Check URL
-      run: python test_request/kserve_request_staging.py
+      run: |
+        pytest --log-cli-level=INFO test_request/unit_testing_pytest/test_script_staging.py
       env:
         MLOPS_PLATFORM_USERNAME_STAGING: ${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
         MLOPS_PLATFORM_PASSWORD_STAGING: ${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
@@ -216,14 +196,19 @@ jobs:
       run: |
         pip install BeautifulSoup4
         pip install kserve
+        pip install requests pytest pytest-mock
         pip install u8darts
         pip install minio
+
+    - name: Set PYTHONPATH
+      run: echo "PYTHONPATH=${GITHUB_WORKSPACE}" >> $GITHUB_ENV
 
     - name: Sleep for 6 minutes # Wait for the model to be deployed
       run: sleep 300
 
     - name: Check URL
-      run: python test_request/kserve_request_staging.py
+      run: |
+        pytest --log-cli-level=INFO test_request/unit_testing_pytest/test_script_staging.py
       env:
         MLOPS_PLATFORM_USERNAME_STAGING: ${{ secrets.MLOPS_PLATFORM_USERNAME_STAGING }}
         MLOPS_PLATFORM_PASSWORD_STAGING: ${{ secrets.MLOPS_PLATFORM_PASSWORD_STAGING }}
