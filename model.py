@@ -34,11 +34,10 @@ MODEL_PATH_STRAND = FOLDER_PREFIX + 'M_Strand_2022.pkl'
 
 # Data: have to watch out for the names
 DATA_PATH_PARKING = FOLDER_PREFIX + 'parkingdata.csv'
-DATA_PATH_EVENTS = FOLDER_PREFIX + 'TheHague_EventHolidayCalendar2022_reformatted.xlsx'
+DATA_PATH_EVENTS = FOLDER_PREFIX + 'TheHague_EventHolidayCalendar2021_2024.xlsx'
 DATA_PATH_WEATHER = FOLDER_PREFIX + 'Weather_Scheveningen_2020-07-01_2023-07-25_hourly.json'
 
-# TODO: Jeroen should give us updated calendar for 2021, 2024
-HAS_EVENT_CALENDAR = False
+HAS_EVENT_CALENDAR = True
 
 # Parking names
 GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0, 'Garage Nieuwe Parklaan (Den Haag)': 1, 'Garage Strand (Den Haag)': 2}
@@ -84,6 +83,24 @@ class ParkingModel(Model):
         response = self.minio_client.get_object(MINIO_BUCKET, model_path)
         with io.BytesIO(response.data) as f:
             self.model_list.append(joblib.load(f))
+
+    def load_events(self):
+        response = self.minio_client.get_object(MINIO_BUCKET, DATA_PATH_EVENTS).read()
+        df = pd.read_excel(response)
+
+        df['Start date'] = pd.to_datetime(df['Start date'])
+        df['End date'] = pd.to_datetime(df['End date'])
+        df["Name"] = df["Name"].values.astype('str')
+
+        def expand_dates(row):
+            dates = pd.date_range(start=row['Start date'], end=row['End date'])
+            return pd.DataFrame({'timestamp': dates, 'Name': row['Name']})
+
+        df = pd.concat(df.apply(expand_dates, axis=1).to_list(), ignore_index=True)
+        df = df.drop_duplicates(subset=['timestamp']).reset_index(drop=True)
+        df['timestamp'] = df['timestamp'].dt.tz_localize('UTC')
+
+        return df
 
     def load(self):
         """
@@ -225,7 +242,7 @@ class ParkingModel(Model):
 
         return df
 
-    def merge_data(self, df1, df2, request):
+    def merge_data(self, df1, df2, df3, request):
         df1["occupancy_percentage"] = np.round((1 - (df1.vacant_spaces / df1.parking_capacity)) * 100, 2)
 
         df1 = df1.rename(columns={'timestamp_utc': 'timestamp'})
@@ -234,6 +251,7 @@ class ParkingModel(Model):
         df2 = df2.set_index('timestamp')
 
         df_merged = df1.join(df2, how='outer')
+        df_merged = df_merged.merge(df3, on=['timestamp'], how='left')
 
         df_merged['parking_name'] = df_merged['parking_name'].fillna(request)
         df_merged = df_merged[df_merged['parking_name'].isin(GARAGE_NAMES.keys())]
@@ -440,7 +458,7 @@ class ParkingModel(Model):
         series = series.stack(TimeSeries.from_series(df.PrecipitationChance))
 
         if HAS_EVENT_CALENDAR:
-            series = series.stack(TimeSeries.from_series(df.holidays))
+            series = series.stack(TimeSeries.from_series(df.is_holiday))
         else:
             series = series.add_holidays("NL")
             series = TimeSeries.from_series(series.pd_dataframe().rename(columns={"holidays": "is_holiday"}))
@@ -500,10 +518,11 @@ class ParkingModel(Model):
 
         parkingdata = self.load_parking_data(request)
         hourly_weather = self.load_hourly_weather_data()
+        evend_calendar = self.load_events()
 
         # merg all the data
         # df = self.merge_data(parkingdata, hourly_weather, events)
-        df = self.merge_data(parkingdata, hourly_weather, request)
+        df = self.merge_data(parkingdata, hourly_weather, evend_calendar, request)
 
         series = self.preprocess_data(df, request)
 
