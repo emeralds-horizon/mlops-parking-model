@@ -28,9 +28,9 @@ ARGALEO_PASS = os.environ['ARGALEO_PASS']
 FOLDER_PREFIX = 'uc1/'
 
 # Models
-MODEL_PATH_KURHAUS = FOLDER_PREFIX + 'M_Kurhaus_2022.pkl'
-MODEL_PATH_PARKLAAN = FOLDER_PREFIX + 'M_Parklaan_2022.pkl'
-MODEL_PATH_STRAND = FOLDER_PREFIX + 'M_Strand_2022.pkl'
+MODEL_PATH_KURHAUS = FOLDER_PREFIX + 'M_Kurhaus_2024.pkl'
+MODEL_PATH_PARKLAAN = FOLDER_PREFIX + 'M_Parklaan_2024.pkl'
+MODEL_PATH_STRAND = FOLDER_PREFIX + 'M_Strand_2024.pkl'
 
 # Data: have to watch out for the names
 DATA_PATH_PARKING = FOLDER_PREFIX + 'parkingdata.csv'
