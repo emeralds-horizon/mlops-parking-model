@@ -26,18 +26,17 @@ MINIO_BUCKET = os.environ['MINIO_BUCKET']
 ARGALEO_PASS = os.environ['ARGALEO_PASS']
 
 FOLDER_PREFIX = 'uc1/'
+MODEL_VERSION = '2024'
 
 # Models
-MODEL_PATH_KURHAUS = FOLDER_PREFIX + 'M_Kurhaus_2022.pkl'
-MODEL_PATH_PARKLAAN = FOLDER_PREFIX + 'M_Parklaan_2022.pkl'
-MODEL_PATH_STRAND = FOLDER_PREFIX + 'M_Strand_2022.pkl'
+MODEL_PATH_KURHAUS = FOLDER_PREFIX + 'M_Kurhaus_{}.pkl'.format(MODEL_VERSION)
+MODEL_PATH_PARKLAAN = FOLDER_PREFIX + 'M_Parklaan_{}.pkl'.format(MODEL_VERSION)
+MODEL_PATH_STRAND = FOLDER_PREFIX + 'M_Strand_{}.pkl'.format(MODEL_VERSION)
 
 # Data: have to watch out for the names
 DATA_PATH_PARKING = FOLDER_PREFIX + 'parkingdata.csv'
 DATA_PATH_EVENTS = FOLDER_PREFIX + 'TheHague_EventHolidayCalendar2021_2024.xlsx'
 DATA_PATH_WEATHER = FOLDER_PREFIX + 'Weather_Scheveningen_2020-07-01_2023-07-25_hourly.json'
-
-HAS_EVENT_CALENDAR = True
 
 # Parking names
 GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0, 'Garage Nieuwe Parklaan (Den Haag)': 1, 'Garage Strand (Den Haag)': 2}
@@ -119,61 +118,9 @@ class ParkingModel(Model):
         else:
             raise InvalidInput("Invalid payload. Payload example: {'garage': 'Garage Kurhaus (Den Haag)'}")
 
-    def fix_length(self, series1, series2):
-        if len(series1) != len(series2):
-
-            import datetime
-
-            def generate_datetimes(date_from_str=str(series1.index.date.max()), days=10):
-                date_from = datetime.datetime.strptime(date_from_str, '%Y-%m-%d')
-                for hour in range(24 * days):
-                    yield date_from + datetime.timedelta(hours=hour)
-
-            hourly_index = []
-            first_hour = True
-            for date in generate_datetimes():
-                if first_hour:
-                    first_hour = False
-                    continue
-
-                hourly_index.append(date.strftime('%Y-%m-%d %H:%M:%S'))
-
-            # for pandas >1.5.*
-            series1 = pd.concat([pd.DataFrame(series1), pd.DataFrame(index=hourly_index)])
-
-            # deprected since 1.5.2
-            # series1 = pd.DataFrame(series1).append(pd.DataFrame(index=hourly_index))
-            series1.index = pd.to_datetime(series1.index)
-
-        series1 = series1[: series2.index.max()]
-
-        return series1
-
-    def get_daily_max(self, series, name='Temperature'):
-        tmp = series.copy()
-        tmp = tmp.groupby(tmp.index.date).max()
-        tmp = pd.DataFrame(tmp)
-        tmp = tmp.rename(columns={name: f'Daily_max_{name}'})
-        tmp.index = pd.to_datetime(tmp.index)
-        tmp = tmp.resample(rule='1H').max()
-
-        tmp = self.fix_length(tmp, series)
-        tmp = tmp.fillna(method='ffill')
-        return tmp
-
-    def get_daily_sum(self, series, name='PrecipitationChance'):
-        tmp = series.copy()
-        tmp = tmp.groupby(tmp.index.date).sum() / 24
-        tmp = pd.DataFrame(tmp)
-        tmp = tmp.rename(columns={name: f'Daily_{name}'})  # Daily_PrecipitationChance
-        tmp.index = pd.to_datetime(tmp.index)
-        tmp = tmp.resample(rule='1H').max()
-
-        tmp = self.fix_length(tmp, series)
-        tmp = tmp.fillna(method='ffill')
-        return tmp
-
     def fetch_data_from_db(self, query, db_params):
+        conn = None
+        cursor = None
         try:
             conn = psycopg2.connect(**db_params)
             cursor = conn.cursor()
@@ -243,63 +190,36 @@ class ParkingModel(Model):
         return df
 
     def merge_data(self, df1, df2, df3, request):
-        df1["occupancy_percentage"] = np.round((1 - (df1.vacant_spaces / df1.parking_capacity)) * 100, 2)
+        df1["occupancy_percentage"] = np.round((1 - (df1.vacant_spaces / df1.parking_capacity)), 4)
 
         df1 = df1.rename(columns={'timestamp_utc': 'timestamp'})
         df1 = df1.set_index('timestamp')
+
+        df1 = df1[df1['parking_name'].isin(GARAGE_NAMES.keys())]
+        df1 = df1.reset_index().pivot(index='timestamp', columns='parking_name',
+                                       values=['occupancy_percentage'])
+        df1.columns = df1.columns.get_level_values(1)
+        df1.columns.name = None
+
+        # parking names are hardcoded - needs to be changes if more parkings are considered
+        df1 = df1.rename(columns={
+            'Garage Kurhaus (Den Haag)': 'occupancy_percentage_kurhaus',
+            'Garage Nieuwe Parklaan (Den Haag)': 'occupancy_percentage_parklaan',
+            'Garage Strand (Den Haag)': 'occupancy_percentage_strand'
+        })
+
         df2 = df2.rename(columns={'timestamp_utc': 'timestamp'})
         df2 = df2.set_index('timestamp')
 
         df_merged = df1.join(df2, how='outer')
         df_merged = df_merged.merge(df3, on=['timestamp'], how='left')
 
-        df_merged['parking_name'] = df_merged['parking_name'].fillna(request)
-        df_merged = df_merged[df_merged['parking_name'].isin(GARAGE_NAMES.keys())]
-
         df_merged = df_merged.reset_index()
+        if 'index' in df_merged: del df_merged['index']
 
-        return df_merged
+        return df_merged.ffill()
 
-    def select_features(self, df):
-        #####################
-        # Feature selection #
-        #####################
-        df = df.rename(
-            columns={
-                'temperature_celcius': 'Temperature',
-                'precipitation_chance_percentage': 'PrecipitationChance',
-                'winddirection_degrees': 'WindDirection',
-                'cloudcover_percentage': 'CloudCover',
-                'windspeed_beaufort': 'WindSpeed',
-            }
-        )
-
-        keep_cols = [
-            'parking_name',
-            'occupancy_percentage',
-            'Temperature',
-            'PrecipitationChance',
-            'WindDirection',
-            'CloudCover',
-            'WindSpeed',
-        ]
-
-        # drop the uninformative columns
-        df = df[['timestamp'] + keep_cols]
-
-        return df.set_index('timestamp').sort_index()
-
-    def encode_features(self, df, request):
-
-        # encode parking names
-        parking_name_encoded = []
-        for pn in df.parking_name.values:
-            if str(pn) != 'nan':
-                parking_name_encoded.append(GARAGE_NAMES[pn])
-            else:
-                parking_name_encoded.append(GARAGE_NAMES[request])
-
-        df['parking_name'] = parking_name_encoded
+    def encode_features(self, df):
 
         # encode name into if exist then 1
         if 'Name' in df.columns:
@@ -322,177 +242,79 @@ class ParkingModel(Model):
 
         return df
 
-    def roll_time_window(self, df, rolling_minutes='60min'):
-
-        #####################
-        ### rolling window ##
-        #####################
-        resampled_df = df.copy()
-
-        resampled_df['timestamp'] = resampled_df.index
-        resampled_df = resampled_df.reset_index(drop=True)
-        resampled_df = resampled_df.set_index('timestamp')
-
-        resampled_df = (
-            resampled_df.groupby("parking_name").rolling(rolling_minutes).min().bfill().droplevel("parking_name")
-        )
-
-        resampled_df['occupancy_percentage'] = (
-            df.groupby("parking_name")
-            .rolling(rolling_minutes)
-            .min()
-            .bfill()
-            .droplevel("parking_name")['occupancy_percentage']
-            .values
-        )
-
-        resampled_df["Temperature"] = (
-            df.groupby("parking_name")
-            .rolling(rolling_minutes)
-            .mean()
-            .bfill()
-            .droplevel("parking_name")['Temperature']
-            .values
-        )
-
-        resampled_df["PrecipitationChance"] = (
-            df.groupby("parking_name")
-            .rolling(rolling_minutes)
-            .mean()
-            .bfill()
-            .droplevel("parking_name")['PrecipitationChance']
-            .values
-        )
-
-        resampled_df["WindDirection"] = (
-            df.groupby("parking_name")
-            .rolling(rolling_minutes)
-            .mean()
-            .bfill()
-            .droplevel("parking_name")['WindDirection']
-            .values
-        )
-
-        resampled_df["CloudCover"] = (
-            df.groupby("parking_name")
-            .rolling(rolling_minutes)
-            .mean()
-            .bfill()
-            .droplevel("parking_name")['CloudCover']
-            .values
-        )
-
-        resampled_df["WindSpeed"] = (
-            df.groupby("parking_name")
-            .rolling(rolling_minutes)
-            .mean()
-            .bfill()
-            .droplevel("parking_name")['WindSpeed']
-            .values
-        )
-
-        resampled_df = resampled_df.sort_index()
-        resampled_df["parking_name"] = df["parking_name"].values
-
-        df = resampled_df.copy()
-        del resampled_df
-
-        return df
-
-    def normalize(self, df):
-
-        #####################
-        # min-max normalize #
-        #####################
-        # df = df.set_index('timestamp')
-        parking_names = df.parking_name.values
-
-        train_mins = None
-        response = self.minio_client.get_object(MINIO_BUCKET, FOLDER_PREFIX + 'train_mins.csv')
-        with io.BytesIO(response.data) as f:
-            train_mins = pd.read_csv(f).set_index('index').astype('float32')
-
-        train_maxes = None
-        response = self.minio_client.get_object(MINIO_BUCKET, FOLDER_PREFIX + 'train_maxes.csv')
-        with io.BytesIO(response.data) as f:
-            train_maxes = pd.read_csv(f).set_index('index').astype('float32')
-
-        df = (df - train_mins.T.min()) / (train_maxes.T.max() - train_mins.T.min())
-        df["parking_name"] = parking_names
-
-        return df
-
     def preprocess_data(self, df, request):
 
-        df = self.select_features(df)
-        df = self.encode_features(df, request)
-        df = self.roll_time_window(df, rolling_minutes='60min')
-        df = self.normalize(df)
+        if 'timestamp' in df.columns: 
+            df['timestamp'] = pd.to_datetime(df['timestamp'], errors='coerce')
+            df.update(df.drop(columns=['timestamp']).apply(pd.to_numeric, errors='coerce'))
 
-        ##################################
-        # add the circular garage effect #
-        ##################################
-        if GARAGE_NAMES[request] != 0:
-            kurhaus_op = pd.DataFrame(df[df.parking_name == 0].occupancy_percentage).rename(
-                columns={"occupancy_percentage": "kurhaus_op"}
-            )
-            kurhaus_op = kurhaus_op.resample(rule='1H').max()
+        df.temperature_celcius = df.temperature_celcius.bfill()
 
-            parklaan_op = pd.DataFrame(df[df.parking_name == 1].occupancy_percentage).rename(
-                columns={"occupancy_percentage": "parklaan_op"}
-            )
-            parklaan_op = parklaan_op.resample(rule='1H').max()
+        if 'timestamp' in df.columns:
+            df = df.set_index('timestamp')
 
-        df = df[df.parking_name == GARAGE_NAMES[request]]
+        df = df.resample('H').max()
 
         #####################
-        ## resample hourly ##
-        #####################
-        df = df.resample(rule='1H').max()
+        ### encode events ###
+        ##################### 
+        df = self.encode_features(df)
+
 
         #####################
-        ## to darts series ##
+        ### normalization ###
+        #####################  
+        parking_names = ["kurhaus", "parklaan", "strand"]
+        parking_name = 'occupancy_percentage_{}'.format(parking_names[GARAGE_NAMES[request]])
+
+        df.rename(columns={'temperature_celcius': 'temperature'}, inplace=True)
+        selected_features=['temperature',
+                        'precipitation_chance_percentage',
+                        'is_holiday',
+                        'is_weekend']+[
+                        'occupancy_percentage_{}'.format(parking_names[0])]
+
+
+        df['temperature'] = (df['temperature'] - -10)/(40 - -10)
+        df['is_holiday'] = (df['is_holiday'] - 0)/(1-0)
+        df['is_weekend'] = (df['is_weekend'] - 0)/(1-0)
+        df['precipitation_chance_percentage'] = (df['precipitation_chance_percentage'] - 0)/(100-0)
+
+        selected_features += [parking_name]
+
+        if GARAGE_NAMES[request] !=0:
+            kurhaus_op = pd.DataFrame(df['occupancy_percentage_kurhaus']).resample(rule='1H').max()
+            parklaan_op = pd.DataFrame(df['occupancy_percentage_parklaan']).resample(rule='1H').max()
+
+        df = df[selected_features].resample('H').max()
+
+
         #####################
-        series = TimeSeries.from_series(df.occupancy_percentage)
-        series = series.stack(TimeSeries.from_series(df.Temperature))
-        series = series.stack(TimeSeries.from_series(df.PrecipitationChance))
-
-        if HAS_EVENT_CALENDAR:
-            series = series.stack(TimeSeries.from_series(df.is_holiday))
-        else:
-            series = series.add_holidays("NL")
-            series = TimeSeries.from_series(series.pd_dataframe().rename(columns={"holidays": "is_holiday"}))
-
+        ## to darts series ## 
+        #####################         
+        series = TimeSeries.from_series(df[parking_name]) #density or log_visits
+        series = series.stack(TimeSeries.from_series(df.temperature))
+        series = series.stack(TimeSeries.from_series(df.precipitation_chance_percentage))
+        series = series.stack(TimeSeries.from_series(df.is_holiday))
         series = series.stack(TimeSeries.from_series(df.is_weekend))
 
-        series = series.stack(TimeSeries.from_series(self.get_daily_max(df.Temperature)))
-        series = series.stack(TimeSeries.from_series(self.get_daily_sum(df.PrecipitationChance)))
+        series = fill_missing_values(series)
+
 
         ##################################
-        # add the circular garage effect #
-        ##################################
-        if GARAGE_NAMES[request] == 1:
-            series = series.stack(
-                TimeSeries.from_series(
-                    self.fix_length(kurhaus_op.kurhaus_op, series.pd_dataframe()).resample(rule='1H').max()
-                )
-            )
+        # add the circular garage effect # 
+        ##################################     
+        if GARAGE_NAMES[request]==1:
+            series = series.stack(TimeSeries.from_series(kurhaus_op.occupancy_percentage_kurhaus))
 
-        if GARAGE_NAMES[request] == 2:
-            series = series.stack(
-                TimeSeries.from_series(
-                    self.fix_length(kurhaus_op.kurhaus_op, series.pd_dataframe()).resample(rule='1H').max()
-                )
-            )
-            series = series.stack(
-                TimeSeries.from_series(
-                    self.fix_length(parklaan_op.parklaan_op, series.pd_dataframe()).resample(rule='1H').max()
-                )
-            )
+        if GARAGE_NAMES[request]==2:
+            series = series.stack(TimeSeries.from_series(kurhaus_op.occupancy_percentage_kurhaus))
+            series = series.stack(TimeSeries.from_series(parklaan_op.occupancy_percentage_parklaan))
+
 
         #######################
-        # fill missing values #
-        #######################
+        # fill missing values # 
+        #######################     
         series = fill_missing_values(series)
 
         return series
@@ -531,41 +353,38 @@ class ParkingModel(Model):
         #################################
 
         if GARAGE_NAMES[request] == 0:
-            past_cov = (
-                series["Daily_max_Temperature"]
-                .stack(series["Daily_PrecipitationChance"])
-                .stack(series["is_holiday"])
-                .stack(series["is_weekend"])
-            )
+            past_cov=series["temperature"].stack(
+                series["precipitation_chance_percentage"]).stack(
+                series["is_holiday"]).stack(
+                series["is_weekend"])
+    
 
         elif GARAGE_NAMES[request] == 1:
-            past_cov = (
-                series["kurhaus_op"]
-                .stack(series["Daily_max_Temperature"])
-                .stack(series["Daily_PrecipitationChance"])
-                .stack(series["is_holiday"])
-                .stack(series["is_weekend"])
-            )
+                past_cov=series["occupancy_percentage_kurhaus"].stack(
+                         series["temperature"]).stack(
+                         series["precipitation_chance_percentage"]).stack(
+                         series["is_holiday"]).stack(
+                         series["is_weekend"])
 
         elif GARAGE_NAMES[request] == 2:
-            past_cov = (
-                series["kurhaus_op"]
-                .stack(series["parklaan_op"])
-                .stack(series["Daily_max_Temperature"])
-                .stack(series["Daily_PrecipitationChance"])
-                .stack(series["is_holiday"])
-                .stack(series["is_weekend"])
-            )
+            past_cov=series["occupancy_percentage_kurhaus"].stack(
+                     series["occupancy_percentage_parklaan"]).stack(series["temperature"]).stack(
+                     series["precipitation_chance_percentage"]).stack(
+                     series["is_holiday"]).stack(
+                     series["is_weekend"])
 
-        future_cov = (
-            series["Daily_max_Temperature"]
-            .stack(series["Daily_PrecipitationChance"])
-            .stack(series["is_holiday"])
-            .stack(series["is_weekend"])
-        )
+        #######################
+        ## future covariates ##
+        #######################
+        future_cov = series["temperature"].stack(
+            series["precipitation_chance_percentage"]).stack(
+            series["is_holiday"]).stack(
+            series["is_weekend"])
 
-        input_array = TimeSeries.from_series(series['occupancy_percentage'].pd_dataframe()[: pd.Timestamp.today()])
-        print(series['occupancy_percentage'].pd_dataframe()[: pd.Timestamp.today()])
+        parking_names = ["kurhaus", "parklaan", "strand"]
+        input_array = TimeSeries.from_series(series['occupancy_percentage_{}'.format(
+            parking_names[GARAGE_NAMES[request]])].pd_dataframe()[:pd.Timestamp.today()])
+        #print(series['occupancy_percentage'].pd_dataframe()[: pd.Timestamp.today()])
 
         # predict
         result = None
@@ -583,8 +402,9 @@ class ParkingModel(Model):
         else:
             result = f"No predition possible for {request}"
 
-        result = TimeSeries.from_series(np.clip(result.pd_dataframe()['occupancy_percentage'],
-                                           a_min=0., a_max=1))
+        result = TimeSeries.from_series(np.clip(result.pd_dataframe()['occupancy_percentage_{}'.format(
+            parking_names[GARAGE_NAMES[request]])], a_min=0., a_max=1))
+        
         result = result.pd_dataframe().reset_index()
         result['timestamp'] = [x.tz_localize(tz='cet') for x in result['timestamp']] #.isoformat()
         result = np.array(result)
