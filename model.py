@@ -208,10 +208,20 @@ class ParkingModel(Model):
             'Garage Strand (Den Haag)': 'occupancy_percentage_strand'
         })
 
+        df1.index = pd.to_datetime(df1.index)
+        df1.index = df1.index.tz_convert('UTC')
+
         df2 = df2.rename(columns={'timestamp_utc': 'timestamp'})
         df2 = df2.set_index('timestamp')
+        df2.index = pd.to_datetime(df2.index)
+        df2.index = df2.index.tz_localize('UTC')
+
 
         df_merged = df1.join(df2, how='outer')
+
+        df3.index = pd.to_datetime(df3.index)
+        df3.index = df3.index.tz_localize('UTC')
+
         df_merged = df_merged.merge(df3, on=['timestamp'], how='left')
 
         df_merged = df_merged.reset_index()
