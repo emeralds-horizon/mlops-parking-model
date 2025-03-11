@@ -114,7 +114,7 @@ jobs:
       - name: Wait for InferenceService to be ready
         run: |
           echo "Waiting for InferenceService ${{ env.MODEL_NAME }} to be ready..."
-          kubectl wait --for=condition=Ready inferenceservice/${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }} --timeout=300s
+          kubectl wait --for=condition=Ready inferenceservice/${{ env.MODEL_NAME }} -n ${{ env.NAMESPACE }} --timeout=600s
 
       # Delete KServe-managed VirtualService
       - name: Delete KServe-managed VirtualService
