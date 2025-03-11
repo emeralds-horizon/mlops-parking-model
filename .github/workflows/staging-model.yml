@@ -2,6 +2,12 @@ name: Build/publish a Docker image and deploy model in Kubernetes cluster by usi
 on:
   push:
     branches: ["staging"]
+    paths:
+      - "kubernetes/**"
+      - "model.py"
+      - "test_request/**"
+      - "Dockerfile"
+      - "pyproject.toml"
 
 env:
   REGISTRY: ghcr.io
