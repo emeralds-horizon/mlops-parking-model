@@ -214,7 +214,7 @@ class ParkingModel(Model):
         df2 = df2.rename(columns={'timestamp_utc': 'timestamp'})
         df2 = df2.set_index('timestamp')
         df2.index = pd.to_datetime(df2.index)
-        df2.index = df2.index.tz_localize('UTC')
+        df2.index = df2.index.tz_convert('UTC')
 
 
         df_merged = df1.join(df2, how='outer')
