@@ -416,7 +416,7 @@ class ParkingModel(Model):
             parking_names[GARAGE_NAMES[request]])], a_min=0., a_max=1))
         
         result = result.pd_dataframe().reset_index()
-        result['timestamp'] = [x.tz_localize(tz='cet') for x in result['timestamp']] #.isoformat()
+        result['timestamp'] = [x.tz_localize(tz='cet', nonexistent='shift_forward') for x in result['timestamp']] #.isoformat()
         result = np.array(result)
         return {"prediction": result}
 
