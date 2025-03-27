@@ -214,7 +214,7 @@ class ParkingModel(Model):
         df2 = df2.rename(columns={'timestamp_utc': 'timestamp'})
         df2 = df2.set_index('timestamp')
         df2.index = pd.to_datetime(df2.index)
-        df2.index = df2.index.tz_localize('UTC')
+        df2.index = df2.index.tz_convert('UTC')
 
 
         df_merged = df1.join(df2, how='outer')
@@ -416,7 +416,7 @@ class ParkingModel(Model):
             parking_names[GARAGE_NAMES[request]])], a_min=0., a_max=1))
         
         result = result.pd_dataframe().reset_index()
-        result['timestamp'] = [x.tz_localize(tz='cet') for x in result['timestamp']] #.isoformat()
+        result['timestamp'] = [x.tz_localize(tz='cet', nonexistent='shift_forward') for x in result['timestamp']] #.isoformat()
         result = np.array(result)
         return {"prediction": result}
 
