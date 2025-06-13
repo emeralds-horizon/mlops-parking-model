@@ -25,6 +25,7 @@ MINIO_API_URL = os.environ['MINIO_API_URL']
 MINIO_BUCKET = os.environ['MINIO_BUCKET']
 ARGALEO_PASS = os.environ['ARGALEO_PASS']
 
+FREQUENCY='H'
 FOLDER_PREFIX = 'uc1/'
 MODEL_VERSION = '2024'
 
@@ -33,13 +34,19 @@ MODEL_PATH_KURHAUS = FOLDER_PREFIX + 'M_Kurhaus_{}.pkl'.format(MODEL_VERSION)
 MODEL_PATH_PARKLAAN = FOLDER_PREFIX + 'M_Parklaan_{}.pkl'.format(MODEL_VERSION)
 MODEL_PATH_STRAND = FOLDER_PREFIX + 'M_Strand_{}.pkl'.format(MODEL_VERSION)
 
+MODEL_PATH_KURHAUS_15MIN = FOLDER_PREFIX + 'M_Kurhaus_{}_V15min.pkl'.format(MODEL_VERSION)
+MODEL_PATH_PARKLAAN_15MIN = FOLDER_PREFIX + 'M_Parklaan_{}_V15min.pkl'.format(MODEL_VERSION)
+MODEL_PATH_STRAND_15MIN = FOLDER_PREFIX + 'M_Strand_{}_V15min.pkl'.format(MODEL_VERSION)
+
 # Data: have to watch out for the names
 DATA_PATH_PARKING = FOLDER_PREFIX + 'parkingdata.csv'
 DATA_PATH_EVENTS = FOLDER_PREFIX + 'TheHague_EventHolidayCalendar2021_2024.xlsx'
 DATA_PATH_WEATHER = FOLDER_PREFIX + 'Weather_Scheveningen_2020-07-01_2023-07-25_hourly.json'
 
 # Parking names
-GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0, 'Garage Nieuwe Parklaan (Den Haag)': 1, 'Garage Strand (Den Haag)': 2}
+GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0, 'Garage Nieuwe Parklaan (Den Haag)': 1, 'Garage Strand (Den Haag)': 2,
+                'Garage Kurhaus (Den Haag) - 15min': 0, 'Garage Nieuwe Parklaan (Den Haag) - 15min': 1, 
+                'Garage Strand (Den Haag) - 15min': 2}
 
 # DB parameters:
 DB_PARAMS = {
@@ -105,7 +112,9 @@ class ParkingModel(Model):
         """
         Loads the model from the object storage.
         """
-        for model in [MODEL_PATH_KURHAUS, MODEL_PATH_PARKLAAN, MODEL_PATH_STRAND]:
+        for model in [MODEL_PATH_KURHAUS, MODEL_PATH_PARKLAAN, MODEL_PATH_STRAND,
+                      MODEL_PATH_KURHAUS_15MIN, MODEL_PATH_PARKLAAN_15MIN, MODEL_PATH_STRAND_15MIN
+                      ]:
             self.load_model(model)
 
         self.ready = True
@@ -173,7 +182,7 @@ class ParkingModel(Model):
 
         df = df[['timestamp_utc', 'parking_name', 'vacant_spaces', 'parking_capacity']]
 
-        if request == 'Garage Kurhaus (Den Haag)':
+        if request == 'Garage Kurhaus (Den Haag)' or request == 'Garage Kurhaus (Den Haag) - 15min': 
             df = df[df.parking_name == request].copy()
 
         return df
@@ -254,6 +263,9 @@ class ParkingModel(Model):
 
     def preprocess_data(self, df, request):
 
+        if '15min' in request:
+            FREQUENCY = '15min'
+
         if 'timestamp' in df.columns: 
             df['timestamp'] = pd.to_datetime(df['timestamp'], errors='coerce')
             df.update(df.drop(columns=['timestamp']).apply(pd.to_numeric, errors='coerce'))
@@ -263,7 +275,7 @@ class ParkingModel(Model):
         if 'timestamp' in df.columns:
             df = df.set_index('timestamp')
 
-        df = df.resample('H').max()
+        df = df.resample(FREQUENCY).max()
 
         #####################
         ### encode events ###
@@ -293,10 +305,13 @@ class ParkingModel(Model):
         selected_features += [parking_name]
 
         if GARAGE_NAMES[request] !=0:
-            kurhaus_op = pd.DataFrame(df['occupancy_percentage_kurhaus']).resample(rule='1H').max()
-            parklaan_op = pd.DataFrame(df['occupancy_percentage_parklaan']).resample(rule='1H').max()
+            rule='1H'
+            if FREQUENCY=='15min':
+                rule='15min'
+            kurhaus_op = pd.DataFrame(df['occupancy_percentage_kurhaus']).resample(rule=rule).max()
+            parklaan_op = pd.DataFrame(df['occupancy_percentage_parklaan']).resample(rule=rule).max()
 
-        df = df[selected_features].resample('H').max()
+        df = df[selected_features].resample(FREQUENCY).max()
 
 
         #####################
@@ -397,17 +412,23 @@ class ParkingModel(Model):
         #print(series['occupancy_percentage'].pd_dataframe()[: pd.Timestamp.today()])
 
         # predict
+        forecast_horizon=7*24
+        if FREQUENCY=='15min':
+            forecast_horizon= 12*4
+
         result = None
         self.model = self.model_list[GARAGE_NAMES[request]]
 
         if GARAGE_NAMES[request] == 0:
             result = self.model.predict(
-                series=input_array, past_covariates=past_cov, future_covariates=future_cov, n=1 * 24 * 7
+                series=input_array, past_covariates=past_cov, future_covariates=future_cov,
+                  n=forecast_horizon
             )
 
         elif GARAGE_NAMES[request] == 1 or GARAGE_NAMES[request] == 2:
             result = self.model.predict(
-                series=input_array, past_covariates=past_cov, future_covariates=future_cov, n=1 * 24 * 7
+                series=input_array, past_covariates=past_cov, future_covariates=future_cov,
+                n=forecast_horizon
             )
         else:
             result = f"No predition possible for {request}"
@@ -416,7 +437,7 @@ class ParkingModel(Model):
             parking_names[GARAGE_NAMES[request]])], a_min=0., a_max=1))
         
         result = result.pd_dataframe().reset_index()
-        result['timestamp'] = [x.tz_localize(tz='cet', nonexistent='shift_forward') for x in result['timestamp']] #.isoformat()
+        result['timestamp'] = [x.tz_localize(tz='cet', nonexistent='shift_forward') for x in result['timestamp']]
         result = np.array(result)
         return {"prediction": result}
 
