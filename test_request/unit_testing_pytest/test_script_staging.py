@@ -96,7 +96,11 @@ def test_integration():
 
     access_token = get_access_token(username, password, EMERALDS_TOKEN_URL)
 
-    data = {"garage": "Garage Kurhaus (Den Haag)"}
+    # Data to be sent for prediction
+    GARAGE_NAMES = ['Garage Kurhaus (Den Haag)', 'Garage Nieuwe Parklaan (Den Haag)', 'Garage Strand (Den Haag)',
+                    'Garage Kurhaus (Den Haag) - 15min', 'Garage Nieuwe Parklaan (Den Haag) - 15min', 'Garage Strand (Den Haag) - 15min'
+                    ]
+    data = {"garage": GARAGE_NAMES[4]}
 
     response = make_inference_request(KSERVE_MODEL_ENDPOINT, access_token, data)
 
