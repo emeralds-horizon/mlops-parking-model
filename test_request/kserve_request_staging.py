@@ -57,7 +57,11 @@ def main():
     # INFERENCE (CHANGE THIS BLOCK AS YOU WISH) #
     #############################################
 
-    data = {"garage": "Garage Kurhaus (Den Haag)"}
+    # Data to be sent for prediction
+    GARAGE_NAMES = ['Garage Kurhaus (Den Haag)', 'Garage Nieuwe Parklaan (Den Haag)', 'Garage Strand (Den Haag)',
+                    'Garage Kurhaus (Den Haag) - 15min', 'Garage Nieuwe Parklaan (Den Haag) - 15min', 'Garage Strand (Den Haag) - 15min'
+                    ]
+    data = {"garage": GARAGE_NAMES[4]}
 
     make_inference_request(
         KSERVE_MODEL_ENDPOINT,
