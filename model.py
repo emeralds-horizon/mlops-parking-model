@@ -44,9 +44,7 @@ DATA_PATH_EVENTS = FOLDER_PREFIX + 'TheHague_EventHolidayCalendar2021_2024.xlsx'
 DATA_PATH_WEATHER = FOLDER_PREFIX + 'Weather_Scheveningen_2020-07-01_2023-07-25_hourly.json'
 
 # Parking names
-GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0, 'Garage Nieuwe Parklaan (Den Haag)': 1, 'Garage Strand (Den Haag)': 2,
-                'Garage Kurhaus (Den Haag) - 15min': 0, 'Garage Nieuwe Parklaan (Den Haag) - 15min': 1, 
-                'Garage Strand (Den Haag) - 15min': 2}
+GARAGE_NAMES = {'Garage Kurhaus (Den Haag)': 0, 'Garage Nieuwe Parklaan (Den Haag)': 1, 'Garage Strand (Den Haag)': 2}
 
 # DB parameters:
 DB_PARAMS = {
@@ -182,7 +180,13 @@ class ParkingModel(Model):
 
         df = df[['timestamp_utc', 'parking_name', 'vacant_spaces', 'parking_capacity']]
 
-        if request == 'Garage Kurhaus (Den Haag)' or request == 'Garage Kurhaus (Den Haag) - 15min': 
+        FREQUENCY = 'H'
+        if ' - ' in request:
+            parking_request = request.split(' - ')
+            request = parking_request[0]
+            FREQUENCY = parking_request[1]
+
+        if request == 'Garage Kurhaus (Den Haag)': 
             df = df[df.parking_name == request].copy()
 
         return df
@@ -262,7 +266,7 @@ class ParkingModel(Model):
         return df
 
     def preprocess_data(self, df, request):
-
+        FREQUENCY = 'H'
         if '15min' in request:
             FREQUENCY = '15min'
 
@@ -286,6 +290,12 @@ class ParkingModel(Model):
         #####################
         ### normalization ###
         #####################  
+        FREQUENCY = 'H'
+        if ' - ' in request:
+            parking_request = request.split(' - ')
+            request = parking_request[0]
+            FREQUENCY = parking_request[1]
+
         parking_names = ["kurhaus", "parklaan", "strand"]
         parking_name = 'occupancy_percentage_{}'.format(parking_names[GARAGE_NAMES[request]])
 
@@ -304,10 +314,10 @@ class ParkingModel(Model):
 
         selected_features += [parking_name]
 
+        rule='1H'
+        if FREQUENCY=='15min':
+            rule='15min'
         if GARAGE_NAMES[request] !=0:
-            rule='1H'
-            if FREQUENCY=='15min':
-                rule='15min'
             kurhaus_op = pd.DataFrame(df['occupancy_percentage_kurhaus']).resample(rule=rule).max()
             parklaan_op = pd.DataFrame(df['occupancy_percentage_parklaan']).resample(rule=rule).max()
 
@@ -376,6 +386,12 @@ class ParkingModel(Model):
         #################################
         ## build encoders & covariates ##
         #################################
+        FREQUENCY = 'H'
+        if ' - ' in request:
+            parking_request = request.split(' - ')
+            request = parking_request[0]
+            FREQUENCY = parking_request[1]
+
 
         if GARAGE_NAMES[request] == 0:
             past_cov=series["temperature"].stack(
@@ -411,7 +427,7 @@ class ParkingModel(Model):
             parking_names[GARAGE_NAMES[request]])].pd_dataframe()[:pd.Timestamp.today()])
         #print(series['occupancy_percentage'].pd_dataframe()[: pd.Timestamp.today()])
 
-        # predict
+        # predict                 
         forecast_horizon=7*24
         if FREQUENCY=='15min':
             forecast_horizon= 12*4
