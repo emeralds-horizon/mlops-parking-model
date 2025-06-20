@@ -8,7 +8,7 @@ url = "http://localhost:8080/v1/models/parking-model:predict"
 GARAGE_NAMES = ['Garage Kurhaus (Den Haag)', 'Garage Nieuwe Parklaan (Den Haag)', 'Garage Strand (Den Haag)',
                 'Garage Kurhaus (Den Haag) - 15min', 'Garage Nieuwe Parklaan (Den Haag) - 15min', 'Garage Strand (Den Haag) - 15min'
                 ]
-data = {"garage": GARAGE_NAMES[4]}
+data = {"garage": GARAGE_NAMES[0]}
 
 # Convert data to JSON
 json_data = json.dumps(data)
