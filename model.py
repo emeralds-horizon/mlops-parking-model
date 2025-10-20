@@ -453,7 +453,7 @@ class ParkingModel(Model):
             parking_names[GARAGE_NAMES[request]])], a_min=0., a_max=1))
         
         result = result.pd_dataframe().reset_index()
-        result['timestamp'] = [x.tz_localize(tz='cet', nonexistent='shift_forward') for x in result['timestamp']]
+        result['timestamp'] = [x.tz_localize(tz='cet', ambiguous=False) for x in result['timestamp']]
         result = np.array(result)
         return {"prediction": result}
 
@@ -466,3 +466,4 @@ if __name__ == "__main__":
     model = ParkingModel("parking-model")
     model.load()
     ModelServer().start([model])
+
