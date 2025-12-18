@@ -84,7 +84,8 @@ City operators, traffic management authorities, and urban planners.
 
 ### Metrics
 
-* Mean Absolute Percentage Error (MAPE)
+* Precision
+* Recall
 * R² (Coefficient of Determination)
 * Root Mean Square Error (RMSE)
 
@@ -211,4 +212,5 @@ There are two environments: development (staging branch) and production (main br
   - `KSERVE_MODEL_ENDPOINT`: "https://parking-model.models.kubeflow.emeralds.ari-aidata.eu/v1/models/parking-model:predict"
 - **Staging/Development Environment**:
   - `KSERVE_MODEL_ENDPOINT`: "https://parking-model.stagingv2.kubeflow.emeralds.ari-aidata.eu/v1/models/parking-model:predict"
+
 
