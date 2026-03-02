@@ -8,6 +8,7 @@ on:
       - "test_request/**"
       - "Dockerfile"
       - "pyproject.toml"
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
@@ -223,4 +224,5 @@ jobs:
         MINIO_API_URL: ${{ secrets.MINIO_API_URL }}
         MINIO_BUCKET: ${{ secrets.MINIO_BUCKET }}
         DATA_PATH: ${{ secrets.DATA_PATH }}
+
         ARGALEO_PASS: ${{ secrets.ARGALEO_PASS }}        
